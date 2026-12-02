@@ -19,9 +19,16 @@ Escala
     - Converter com `para_original()` / `para_reduzida()` — nunca à mão.
     - θI não muda com escala uniforme (mesmo fator em u e v).
 Mundo
-    - H leva o plano do chão (XW, YW em mm, ZW = 0) para a imagem original
-      (u, v em px): [u, v, 1]ᵀ ~ H · [XW, YW, 1]ᵀ. A pose usa H⁻¹.
+    - H_L (Eq. 3 do enunciado, em data/H.txt) leva o plano do piso
+      (XW, YW em mm, ZW = 0) para a imagem original (u, v em px):
+      s·[u, v, 1]ᵀ = H_L · [XW, YW, 1]ᵀ (Eq. 2). A pose usa H_L⁻¹ com
+      normalização pela 3ª componente (Eqs. 4–6).
+    - Origem do mundo sob a câmera, no pixel (1952,6; 1081,8), perto do
+      centro da imagem. +XW aponta para CIMA na imagem (−v) e +YW para a
+      ESQUERDA (−u). Escala de ~1,1 mm por pixel.
     - XW, YW em mm; ψ em rad, ângulo da frente do robô a partir de +XW.
+    - Os sinais de θI e ψ são opostos: ψ ≈ −90° − θI (mód. 180°). A relação
+      não resolve a ambiguidade de 180°; ψ sai das Eqs. 4–6, não dela.
     - ψ no CSV fica em (−π, π], já com a ambiguidade de 180° resolvida.
       Para gráficos contínuos, usar np.unwrap na hora de plotar.
 Unidades

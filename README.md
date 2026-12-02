@@ -39,7 +39,8 @@ pytest                           # deve passar tudo
 ## Execução
 
 1. Baixe os vídeos do Drive do grupo para `data/` (link: TODO).
-2. A homografia H_L do enunciado já está em `data/H.txt`. Para conferir sobre um quadro: `python src/conferir_homografia.py data/<video>.mp4`.
+2. A homografia H_L do enunciado (Eq. 3) já está em `data/H.txt`. O script para conferi-la sobre um quadro (`src/conferir_homografia.py`) entra com o PR da homografia; até lá, o comando abaixo ainda não existe:
+   `python src/conferir_homografia.py data/<video>.mp4`
 3. Rode:
 
 ```bash
