@@ -1,7 +1,7 @@
 """Pipeline completo: vídeo -> CSV de pose por quadro.
 
 Uso:
-    python src/main.py data/video1.mp4 --H data/H.txt [--max-quadros 300]
+    python src/main.py data/video1.MP4 --H data/H.txt [--max-quadros 300]
 
 Integração: Clara (com Júlia). Marco 1 em 01/12.
 """

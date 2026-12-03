@@ -73,3 +73,34 @@ def test_validar_rejeita_invalido_com_pose(tmp_path):
     linha["XW_mm"] = 1.0
     with pytest.raises(ValueError):
         io_csv.salvar([linha], str(tmp_path / "x.csv"))
+
+
+# --- H_L real (data/H.txt), sugestão da Amanda na revisão do PR #1 ---------
+
+H_ENUNCIADO = np.array([[0, -0.9102, 1952.5904],
+                        [-0.9236, 0, 1081.7977],
+                        [0, 0, 1]])
+
+
+def _H():
+    return np.loadtxt(os.path.join(os.path.dirname(__file__), "..", "data", "H.txt"))
+
+
+def test_H_txt_igual_ao_enunciado():
+    assert np.allclose(_H(), H_ENUNCIADO)
+
+
+def test_eixos_do_mundo():
+    X, Y = pose.imagem_para_mundo([1952.5904, 1952.5904, 1852.5904],
+                                  [1081.7977, 981.7977, 1081.7977], _H())
+    assert np.allclose([X[0], Y[0]], 0)          # origem
+    assert X[1] > 0 and np.isclose(Y[1], 0)      # −v  -> +XW
+    assert Y[2] > 0 and np.isclose(X[2], 0)      # −u  -> +YW
+
+
+@pytest.mark.parametrize("graus", [-80, -30, 0, 30, 89])
+def test_psi_vs_thetaI(graus):
+    th = np.radians(graus)
+    _, _, psi = pose.pose_mundo(1952.6, 1081.8, th, _H())
+    dif = wrap_pi(psi - (-np.pi / 2 - th))
+    assert abs(np.degrees(dif)) < 0.5   # anisotropia dá até 0,42°

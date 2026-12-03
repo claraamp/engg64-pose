@@ -8,7 +8,9 @@ Resumo
 ------
 Imagem
     - Origem no canto superior esquerdo; u -> direita, v -> baixo (padrão OpenCV).
-    - Centro de pixel em coordenada inteira: o pixel (0, 0) cobre [-0.5, 0.5].
+    - Centro de pixel em coordenada inteira, contando a partir de 0: o pixel
+      (0, 0) cobre [-0.5, 0.5]. Se a H_L tiver sido estimada contando a partir
+      de 1 (MATLAB), o deslocamento é de 1 px, menos de 1,1 mm.
     - θI medido a partir de +u, no sentido de +u para +v. Como v aponta para
       baixo, θI positivo aparece HORÁRIO na tela.
     - θI vem de ½·atan2(2μ11, μ20 − μ02), portanto θI ∈ (−π/2, π/2].
@@ -19,9 +21,24 @@ Escala
     - Converter com `para_original()` / `para_reduzida()` — nunca à mão.
     - θI não muda com escala uniforme (mesmo fator em u e v).
 Mundo
-    - H leva o plano do chão (XW, YW em mm, ZW = 0) para a imagem original
-      (u, v em px): [u, v, 1]ᵀ ~ H · [XW, YW, 1]ᵀ. A pose usa H⁻¹.
+    - H_L (Eq. 3 do enunciado, em data/H.txt) leva o plano do piso
+      (XW, YW em mm, ZW = 0) para a imagem original (u, v em px):
+      s·[u, v, 1]ᵀ = H_L · [XW, YW, 1]ᵀ (Eq. 2). A pose usa H_L⁻¹ com
+      normalização pela 3ª componente (Eqs. 4–6). A H_L é afim (última linha
+      [0 0 1]), então s = 1 sempre; normalizamos mesmo assim (Eq. 4).
+    - Pré-condição: a H_L só vale para o quadro em paisagem, 3840×2160. Se o
+      quadro lido tiver outro tamanho ou vier girado (metadado de rotação
+      aplicado pelo OpenCV), a H_L não se aplica.
+    - Origem do mundo sob a câmera, no pixel (1952,6; 1081,8), perto do
+      centro da imagem. +XW aponta para CIMA na imagem (−v) e +YW para a
+      ESQUERDA (−u).
+    - Escalas diferentes nos dois eixos: 1,099 mm/px em u (ao longo de YW) e
+      1,083 mm/px em v (ao longo de XW), 1,5% de diferença. Distância em
+      pixels não se converte com um fator único: usar sempre a H_L.
     - XW, YW em mm; ψ em rad, ângulo da frente do robô a partir de +XW.
+    - Os sinais de θI e ψ são opostos: ψ ≈ −90° − θI (mód. 180°). A relação
+      não resolve a ambiguidade de 180°; ψ sai das Eqs. 4–6, não dela. Por
+      causa das duas escalas, a diferença chega a 0,42°.
     - ψ no CSV fica em (−π, π], já com a ambiguidade de 180° resolvida.
       Para gráficos contínuos, usar np.unwrap na hora de plotar.
 Unidades
