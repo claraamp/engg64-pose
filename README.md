@@ -12,6 +12,8 @@ src/
   io_csv.py        salvar/carregar o CSV checando o contrato
   segmentacao.py   etapas 1–3 (Júlia)
   pose.py          etapas 4–5 (Clara)
+  overlay.py       sobreposição da etapa 4: contorno, elipse, eixos, centroide (Clara)
+  testar_momentos.py  etapa 4 com máscara feita à mão ou sintética -> results/momentos_teste.png
   main.py          pipeline: vídeo -> CSV (Clara, com Júlia)
   avaliacao.py     métricas (Amanda)
   graficos.py      figuras do relatório (Amanda)
@@ -49,7 +51,9 @@ python src/main.py data/video1.MP4 --H data/H.txt
 
 Use o nome do arquivo exatamente como está em `data/`: os vídeos vêm com extensão `.MP4` maiúscula, e no Linux e no Colab `video1.mp4` não encontra `video1.MP4`.
 
-O CSV sai em `results/<video>_pose.csv`. Para testar gráficos antes do pipeline existir: `python src/csv_ficticio.py`.
+O CSV sai em `results/<video>_pose.csv`.
+
+Para testar a etapa 4 sem a segmentação: `cd src && python testar_momentos.py --angulo 30` (retângulo sintético) ou `python testar_momentos.py --mascara minha_mascara.png` (máscara desenhada à mão, 960×540, marcador claro sobre fundo escuro). Para testar gráficos antes do pipeline existir: `python src/csv_ficticio.py`.
 
 ## Entrega
 
