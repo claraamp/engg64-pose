@@ -27,13 +27,31 @@ def video_sintetico(tmp_path):
 
 
 def test_inspecionar_conta_quadros_lidos(video_sintetico):
-    m = iv.inspecionar(video_sintetico)
+    m = iv.inspecionar(video_sintetico, LARGURA, ALTURA)
     assert m["video"] == "sintetico"
     assert (m["largura_px"], m["altura_px"]) == (LARGURA, ALTURA)
     assert m["n_quadros"] == N_QUADROS
     assert m["fps_medido"] == pytest.approx(FPS, rel=1e-3)
     assert m["duracao_s"] == pytest.approx(N_QUADROS / FPS, rel=1e-3)
+    assert m["quadros_ocultos"] == m["n_quadros_cabecalho"] - N_QUADROS
     assert set(m) == set(iv.COLUNAS_METADADOS)
+
+
+def test_inspecionar_falha_com_resolucao_errada(video_sintetico):
+    # o padrão é 3840 × 2160; o vídeo de teste tem 64 × 48
+    with pytest.raises(ValueError, match="64 × 48"):
+        iv.inspecionar(video_sintetico)
+
+
+def test_amostra_avisa_quando_o_video_acaba(video_sintetico, tmp_path):
+    with pytest.warns(UserWarning, match=r"\[50\]"):
+        salvos = iv.salvar_amostras(video_sintetico, [0, 50], str(tmp_path / "amostras"))
+    assert len(salvos) == 1
+
+
+def test_amostra_falha_se_video_nao_abre(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        iv.salvar_amostras(str(tmp_path / "nao_existe.mp4"), [0], str(tmp_path / "amostras"))
 
 
 def test_indices_amostra():

@@ -29,6 +29,11 @@ Unidades
 Quadros inválidos
     - valido = 0 e as colunas numéricas de pose ficam vazias (NaN).
     - k e t_s são sempre preenchidos.
+Índice do quadro
+    - k é o índice como o OpenCV/FFmpeg entrega, respeitando a lista de
+      edição (elst) do MP4: k = 0 é o primeiro quadro visível, com
+      timestamp 0. Os vídeos escondem quadros no começo (30 no video1, 6 no
+      video2); ferramentas que ignoram a lista numeram os quadros deslocados.
 """
 
 from __future__ import annotations
@@ -69,7 +74,7 @@ def para_reduzida(u, v, escala: float = ESCALA):
 # ---------------------------------------------------------------------------
 COLUNAS_CSV = [
     "video",       # str   identificador do vídeo (nome do arquivo sem extensão)
-    "k",           # int   índice do quadro, começando em 0
+    "k",           # int   índice do quadro, começando em 0 (respeitando a lista de edição do MP4)
     "t_s",         # float tempo do quadro em s: k / fps
     "valido",      # int   1 = detecção válida, 0 = inválida
     "uc_px",       # float centroide u na imagem ORIGINAL (px)

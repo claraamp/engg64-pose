@@ -16,6 +16,7 @@ src/
   avaliacao.py     métricas (Amanda)
   graficos.py      figuras do relatório (Amanda)
   csv_ficticio.py  CSV de mentira no formato certo, para testar métricas e gráficos
+  inspecionar_videos.py  metadados dos vídeos (fps, quadros, resolução) e quadros de amostra
 tests/             testes das convenções (pytest)
 notebooks/         notebook para rodar no Colab
 data/              vídeos e H.txt (vídeos fora do git)
@@ -38,7 +39,7 @@ pytest                           # deve passar tudo
 
 ## Execução
 
-1. Baixe os vídeos do Drive do grupo para `data/` (link: TODO).
+1. Baixe os 2 vídeos do Moodle da disciplina para `data/`. Para conferir fps, nº de quadros e resolução e salvar quadros de amostra em `results/amostras/`: `python src/inspecionar_videos.py`.
 2. Coloque a homografia do enunciado em `data/H.txt` (matriz 3×3, mundo em mm → imagem em px).
 3. Rode:
 

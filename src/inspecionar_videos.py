@@ -10,11 +10,17 @@ Uso:
     python src/inspecionar_videos.py                      # todos os vídeos de data/
     python src/inspecionar_videos.py data/video1.MP4 [--amostras 5]
 
-Por que ler o vídeo inteiro em vez de confiar no cabeçalho: nos vídeos do
-enunciado, CAP_PROP_FRAME_COUNT informa mais quadros do que o decodificador
-entrega (705 vs. 675 e 366 vs. 360), e no video1 CAP_PROP_FPS devolve a taxa
-média do contêiner (29,992) em vez da nominal (29,970). Por isso a tabela traz
-as duas versões: a do cabeçalho e a medida nos quadros realmente lidos.
+Por que ler o vídeo inteiro em vez de confiar no cabeçalho: os MP4 do
+enunciado têm uma lista de edição (elst) que esconde quadros do começo: 30 no
+video1 (1,001 s) e 6 no video2 (0,2 s). O FFmpeg, e portanto o OpenCV, respeita
+a lista e entrega 675 e 360 quadros, mas CAP_PROP_FRAME_COUNT conta também os
+escondidos (705 e 366). Pelo mesmo motivo, no video1 CAP_PROP_FPS devolve
+705 / 23,506 s = 29,992 em vez da taxa real, 30000/1001 = 29,970. A tabela traz
+as duas versões, a do cabeçalho e a medida nos quadros entregues, e a diferença
+em `quadros_ocultos`. O k do projeto é o do OpenCV (ver CONVENCOES.md).
+
+Ao ler, o script confere se todo quadro tem LARGURA_ORIGINAL × ALTURA_ORIGINAL,
+a resolução em que a H_L vale, e falha se não tiver.
 """
 
 from __future__ import annotations
@@ -24,9 +30,13 @@ import glob
 import os
 import time
 
+import warnings
+
 import cv2
 import numpy as np
 import pandas as pd
+
+from convencoes import ALTURA_ORIGINAL, LARGURA_ORIGINAL
 
 # Quantos quadros de amostra salvar por vídeo, igualmente espaçados do primeiro
 # ao último: 3 dá início, meio e fim, o suficiente para ver iluminação, o
@@ -34,6 +44,9 @@ import pandas as pd
 N_AMOSTRAS = 3
 
 # JPEG com qualidade alta: um PNG 4K tem ~15 MB e as amostras são só para olhar.
+# Não usar estas amostras para calibrar os limiares de cor: o JPEG comprime a
+# cor de novo (o vermelho é o que mais perde); para isso, ler o quadro direto
+# do vídeo.
 QUALIDADE_JPEG = 95
 
 PASTA_VIDEOS = "data"
@@ -46,11 +59,12 @@ COLUNAS_METADADOS = [
     "largura_px",         # int   largura do quadro decodificado (px)
     "altura_px",          # int   altura do quadro decodificado (px)
     "n_quadros",          # int   quadros realmente decodificados (k vai de 0 a n_quadros − 1)
-    "n_quadros_cabecalho",  # int CAP_PROP_FRAME_COUNT (pode estar errado)
+    "n_quadros_cabecalho",  # int CAP_PROP_FRAME_COUNT (inclui os quadros escondidos pela lista de edição)
+    "quadros_ocultos",    # int   n_quadros_cabecalho − n_quadros: quadros que a lista de edição (elst) do MP4 esconde
     "fps_cabecalho",      # float CAP_PROP_FPS (é o que o main.py usa em t_s = k / fps)
     "fps_medido",         # float (n_quadros − 1) / tempo do último quadro, pelos timestamps
     "duracao_s",          # float n_quadros / fps_medido (s)
-    "ms_leitura_quadro",  # float tempo médio só para decodificar um quadro (ms)
+    "ms_leitura_quadro",  # float tempo médio só para decodificar um quadro (ms); depende da máquina
 ]
 
 
@@ -72,11 +86,13 @@ def indices_amostra(n_quadros: int, n_amostras: int = N_AMOSTRAS) -> list[int]:
     return sorted(set(np.linspace(0, n_quadros - 1, n_amostras).round().astype(int).tolist()))
 
 
-def inspecionar(caminho: str) -> dict:
+def inspecionar(caminho: str, largura_esperada: int = LARGURA_ORIGINAL,
+                altura_esperada: int = ALTURA_ORIGINAL) -> dict:
     """Lê o vídeo inteiro e devolve uma linha com as colunas de COLUNAS_METADADOS.
 
-    Entrada: caminho do vídeo. Saída: dict (tempos em s, taxas em quadros/s,
-    tamanhos em px).
+    Entrada: caminho do vídeo e a resolução esperada (px). Saída: dict (tempos
+    em s, taxas em quadros/s, tamanhos em px). Levanta ValueError se algum
+    quadro vier com outra resolução, porque a H_L só vale em 3840 × 2160.
     """
     cap = cv2.VideoCapture(caminho)
     if not cap.isOpened():
@@ -90,8 +106,12 @@ def inspecionar(caminho: str) -> dict:
         ok, quadro = cap.read()
         if not ok:
             break
-        if n == 0:
-            altura, largura = quadro.shape[:2]
+        altura, largura = quadro.shape[:2]
+        if (largura, altura) != (largura_esperada, altura_esperada):
+            cap.release()
+            raise ValueError(
+                f"{caminho}: quadro k={n} com {largura} × {altura} px; "
+                f"esperado {largura_esperada} × {altura_esperada} px")
         t_ultimo_ms = cap.get(cv2.CAP_PROP_POS_MSEC)  # timestamp do quadro recém-lido
         n += 1
     tempo_leitura = time.perf_counter() - t0
@@ -109,6 +129,7 @@ def inspecionar(caminho: str) -> dict:
         "altura_px": int(altura),
         "n_quadros": n,
         "n_quadros_cabecalho": n_cabecalho,
+        "quadros_ocultos": n_cabecalho - n,
         "fps_cabecalho": fps_cabecalho,
         "fps_medido": fps_medido,
         "duracao_s": n / fps_medido,
@@ -122,10 +143,13 @@ def salvar_amostras(caminho: str, indices: list[int], pasta: str) -> list[str]:
     Lê o vídeo em sequência (sem seek, que é impreciso em HEVC) para que o
     quadro k salvo seja o mesmo k que o main.py processa.
     Saída: caminhos dos arquivos gravados, ex.: results/amostras/video1_k0337.jpg.
+    Avisa se o vídeo acabar antes de algum índice pedido.
     """
+    cap = cv2.VideoCapture(caminho)
+    if not cap.isOpened():
+        raise FileNotFoundError(caminho)
     os.makedirs(pasta, exist_ok=True)
     faltam, salvos = set(indices), []
-    cap = cv2.VideoCapture(caminho)
     k = 0
     while faltam:
         ok, quadro = cap.read()
@@ -138,18 +162,20 @@ def salvar_amostras(caminho: str, indices: list[int], pasta: str) -> list[str]:
             faltam.discard(k)
         k += 1
     cap.release()
+    if faltam:
+        warnings.warn(f"{caminho}: vídeo acabou em k={k - 1}; amostras não salvas: {sorted(faltam)}")
     return salvos
 
 
 def tabela_markdown(df: pd.DataFrame) -> str:
     """Tabela resumida para colar no relatório ou no PR."""
     linhas = [
-        "| Vídeo | Resolução (px) | Quadros lidos (cabeçalho) | fps medido (cabeçalho) | Duração (s) | Leitura (ms/quadro) |",
-        "|---|---|---|---|---|---|",
+        "| Vídeo | Resolução (px) | Quadros lidos (cabeçalho) | Quadros ocultos | fps medido (cabeçalho) | Duração (s) | Leitura (ms/quadro) |",
+        "|---|---|---|---|---|---|---|",
     ]
     for _, r in df.iterrows():
         linhas.append(
-            f"| {r.video} | {r.largura_px} × {r.altura_px} | {r.n_quadros} ({r.n_quadros_cabecalho}) "
+            f"| {r.video} | {r.largura_px} × {r.altura_px} | {r.n_quadros} ({r.n_quadros_cabecalho}) | {r.quadros_ocultos} "
             f"| {r.fps_medido:.3f} ({r.fps_cabecalho:.3f}) | {r.duracao_s:.2f} | {r.ms_leitura_quadro:.1f} |"
         )
     return "\n".join(linhas)
