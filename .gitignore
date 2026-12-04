@@ -5,6 +5,7 @@ data/*
 results/*
 !results/.gitkeep
 *.mp4
+*.MP4
 *.avi
 *.mov
 *.mat

@@ -7,10 +7,12 @@ Este arquivo e o `src/convencoes.py` são o contrato entre os módulos. O `.py` 
 | Item | Convenção |
 |---|---|
 | Eixos da imagem | Origem no canto superior esquerdo, u → direita, v → baixo (padrão OpenCV) |
-| Centro de pixel | Inteiro: o pixel (0, 0) cobre [−0,5; 0,5] |
+| Centro de pixel | Inteiro, contando a partir de 0: o pixel (0, 0) cobre [−0,5; 0,5]. Se a H_L tiver sido estimada contando a partir de 1 (MATLAB), o deslocamento é de 1 px, menos de 1,1 mm |
 | θI | A partir de +u, girando de +u para +v. Com v para baixo, θI positivo aparece **horário** na tela. Intervalo (−π/2, π/2] |
 | Escala | Processamos quadros reduzidos por `ESCALA`, mas uc, vc no CSV estão **sempre em 3840 × 2160**. Converter só com `para_original()` / `para_reduzida()` |
-| Homografia | `[u, v, 1]ᵀ ~ H · [XW, YW, 1]ᵀ`, de mundo (mm, ZW = 0) para imagem original (px). A pose usa H⁻¹. H fica em `data/H.txt` |
+| Homografia | `s[u, v, 1]ᵀ = H_L · [XW, YW, 1]ᵀ` (Eq. 2), de mundo (mm, ZW = 0) para imagem **original** (px). A pose usa H_L⁻¹ (Eqs. 4–6). H_L (Eq. 3) está em `data/H.txt`. A H_L é afim (última linha [0 0 1]), então s = 1 sempre; o código normaliza mesmo assim, como manda a Eq. 4 |
+| Pré-condição da H_L | Só vale para o quadro em paisagem, 3840 × 2160, como o enunciado define. Se o quadro lido tiver outro tamanho ou vier girado (o OpenCV pode aplicar o metadado de rotação do vídeo), a H_L não se aplica |
+| Eixos do mundo | Origem sob a câmera, perto do centro da imagem (px 1952,6; 1081,8). +XW aponta para **cima** na imagem (−v) e +YW para a **esquerda** (−u). Escalas diferentes nos dois eixos: **1,099 mm/px em u** (ao longo de YW) e **1,083 mm/px em v** (ao longo de XW), 1,5% de diferença. Distância em pixels não se converte com um fator único: use sempre a H_L. Os sinais de θI e ψ são opostos: um giro horário na tela aumenta θI e diminui ψ (ψ ≈ −90° − θI, mód. 180°: a relação não resolve a ambiguidade). Por causa das duas escalas, a diferença chega a 0,42° |
 | ψ | Frente do robô a partir de +XW, em (−π, π], com a ambiguidade de 180° já resolvida. Para plotar, `np.unwrap` |
 | Unidades | mm e rad nos arquivos; graus só nos rótulos dos gráficos |
 

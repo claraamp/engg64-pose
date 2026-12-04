@@ -40,12 +40,15 @@ pytest                           # deve passar tudo
 ## Execução
 
 1. Baixe os 2 vídeos do Moodle da disciplina para `data/`. Para conferir fps, nº de quadros e resolução e salvar quadros de amostra em `results/amostras/`: `python src/inspecionar_videos.py`.
-2. Coloque a homografia do enunciado em `data/H.txt` (matriz 3×3, mundo em mm → imagem em px).
+2. A homografia H_L do enunciado (Eq. 3) já está em `data/H.txt`. O script para conferi-la sobre um quadro (`src/conferir_homografia.py`) entra com o PR da homografia; até lá, o comando abaixo ainda não existe:
+   `python src/conferir_homografia.py data/video1.MP4`
 3. Rode:
 
 ```bash
-python src/main.py data/<video>.mp4 --H data/H.txt
+python src/main.py data/video1.MP4 --H data/H.txt
 ```
+
+Use o nome do arquivo exatamente como está em `data/`: os vídeos vêm com extensão `.MP4` maiúscula, e no Linux e no Colab `video1.mp4` não encontra `video1.MP4`.
 
 O CSV sai em `results/<video>_pose.csv`. Para testar gráficos antes do pipeline existir: `python src/csv_ficticio.py`.
 
