@@ -33,7 +33,7 @@ def test_inspecionar_conta_quadros_lidos(video_sintetico):
     assert m["n_quadros"] == N_QUADROS
     assert m["fps_medido"] == pytest.approx(FPS, rel=1e-3)
     assert m["duracao_s"] == pytest.approx(N_QUADROS / FPS, rel=1e-3)
-    assert m["quadros_ocultos"] == m["n_quadros_cabecalho"] - N_QUADROS
+    assert m["quadros_ocultos"] == 0  # o AVI em MJPG não tem lista de edição
     assert set(m) == set(iv.COLUNAS_METADADOS)
 
 

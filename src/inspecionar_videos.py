@@ -14,10 +14,15 @@ Por que ler o vídeo inteiro em vez de confiar no cabeçalho: os MP4 do
 enunciado têm uma lista de edição (elst) que esconde quadros do começo: 30 no
 video1 (1,001 s) e 6 no video2 (0,2 s). O FFmpeg, e portanto o OpenCV, respeita
 a lista e entrega 675 e 360 quadros, mas CAP_PROP_FRAME_COUNT conta também os
-escondidos (705 e 366). Pelo mesmo motivo, no video1 CAP_PROP_FPS devolve
-705 / 23,506 s = 29,992 em vez da taxa real, 30000/1001 = 29,970. A tabela traz
-as duas versões, a do cabeçalho e a medida nos quadros entregues, e a diferença
-em `quadros_ocultos`. O k do projeto é o do OpenCV (ver CONVENCOES.md).
+escondidos (705 e 366). A tabela traz as duas versões, a do cabeçalho e a
+medida nos quadros entregues, e a diferença em `quadros_ocultos`. O k do
+projeto é o do OpenCV (ver CONVENCOES.md).
+
+Já o CAP_PROP_FPS é nº de amostras × escala de tempo ÷ soma das durações na
+tabela stts do MP4. No video1 a última amostra dura 480 ticks (16 ms) em vez de
+1001, a soma dá 23,506 s (17 ms a menos que 705 quadros a 30000/1001) e a conta
+dá 29,992. No video2 todas as amostras têm 1001 ticks e sai 29,970, mesmo com a
+lista de edição. A taxa real dos dois é 30000/1001.
 
 Ao ler, o script confere se todo quadro tem LARGURA_ORIGINAL × ALTURA_ORIGINAL,
 a resolução em que a H_L vale, e falha se não tiver.
@@ -29,7 +34,6 @@ import argparse
 import glob
 import os
 import time
-
 import warnings
 
 import cv2
