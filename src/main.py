@@ -40,7 +40,9 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
         if k == 0:
             t_primeiro_ms = t_ultimo_ms
         t0 = time.perf_counter()
-        linha = io_csv.nova_linha(video, k, fps_cabecalho)  # t_s corrigido após o loop
+        # t_s fica NaN até o fps medido ser calculado, depois do loop: não usar
+        # linha["t_s"] aqui dentro (o fps do cabeçalho erraria até 17 ms)
+        linha = io_csv.nova_linha(video, k, np.nan)
 
         reduzido = segmentacao.reduzir(quadro, ESCALA)
         mascara = segmentacao.limpar(segmentacao.segmentar(reduzido))

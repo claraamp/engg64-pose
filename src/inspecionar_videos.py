@@ -40,8 +40,8 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from convencoes import ALTURA_ORIGINAL, LARGURA_ORIGINAL
-from convencoes import fps_medido as calcular_fps_medido  # o nome fps_medido é da coluna
+# a função é importada com outro nome porque fps_medido é o nome da coluna
+from convencoes import ALTURA_ORIGINAL, LARGURA_ORIGINAL, fps_medido as calcular_fps_medido
 
 # Quantos quadros de amostra salvar por vídeo, igualmente espaçados do primeiro
 # ao último: 3 dá início, meio e fim, o suficiente para ver iluminação, o
@@ -66,7 +66,7 @@ COLUNAS_METADADOS = [
     "n_quadros",          # int   quadros realmente decodificados (k vai de 0 a n_quadros − 1)
     "n_quadros_cabecalho",  # int CAP_PROP_FRAME_COUNT (inclui os quadros escondidos pela lista de edição)
     "quadros_ocultos",    # int   n_quadros_cabecalho − n_quadros: quadros que a lista de edição (elst) do MP4 esconde
-    "fps_cabecalho",      # float CAP_PROP_FPS (é o que o main.py usa em t_s = k / fps)
+    "fps_cabecalho",      # float CAP_PROP_FPS; não usar em t_s (ver convencoes.fps_medido)
     "fps_medido",         # float (n_quadros − 1) / (tempo do último − do primeiro quadro), pelos timestamps
     "duracao_s",          # float n_quadros / fps_medido (s)
     "ms_leitura_quadro",  # float tempo médio só para decodificar um quadro (ms); depende da máquina
