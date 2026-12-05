@@ -23,7 +23,7 @@ video,k,t_s,valido,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
 ```
 
 - `video`: nome do arquivo de vídeo sem extensão
-- `k`: índice do quadro, começando em 0; `t_s = k / fps`, com o fps **medido pelos timestamps** (`io_csv.fps_medido`), não o `CAP_PROP_FPS`: no video1 o cabeçalho dá 29,992 e a taxa real é 30000/1001
+- `k`: índice do quadro, começando em 0; `t_s = k / fps`, com o fps **medido pelos timestamps** (`convencoes.fps_medido`), não o `CAP_PROP_FPS`: no video1 o cabeçalho dá 29,992 e a taxa real é 30000/1001
 - `k` é o índice do quadro como o OpenCV/FFmpeg entrega, **respeitando a lista de edição (`elst`) do MP4**: k = 0 é o primeiro quadro visível, com timestamp 0. Os vídeos escondem quadros no começo (30 no video1, 6 no video2); uma ferramenta que ignore a lista de edição numera os quadros deslocados
 - `valido`: 1 ou 0. Quadro inválido tem as colunas de pose **vazias** (NaN), nunca 0
 - Separador vírgula, ponto decimal, 6 casas, UTF-8, com cabeçalho

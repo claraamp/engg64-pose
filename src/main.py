@@ -18,7 +18,7 @@ import numpy as np
 import io_csv
 import pose
 import segmentacao
-from convencoes import ESCALA, caminho_csv
+from convencoes import ESCALA, caminho_csv, fps_medido
 
 
 def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
@@ -30,13 +30,15 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
     fps_cabecalho = cap.get(cv2.CAP_PROP_FPS)
 
     linhas, estado, psi_ant, tempos = [], None, None, []
-    t_ultimo_ms = 0.0
+    t_primeiro_ms = t_ultimo_ms = 0.0
     k = 0
     while max_quadros is None or k < max_quadros:
         ok, quadro = cap.read()
         if not ok:
             break
         t_ultimo_ms = cap.get(cv2.CAP_PROP_POS_MSEC)  # timestamp do quadro recém-lido
+        if k == 0:
+            t_primeiro_ms = t_ultimo_ms
         t0 = time.perf_counter()
         linha = io_csv.nova_linha(video, k, fps_cabecalho)  # t_s corrigido após o loop
 
@@ -59,7 +61,7 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
 
     # t_s = k / fps com o fps medido pelos timestamps, não o CAP_PROP_FPS
     # (no video1 o cabeçalho dá 29,992; a taxa real é 30000/1001).
-    fps = io_csv.fps_medido(len(linhas), t_ultimo_ms, fps_cabecalho)
+    fps = fps_medido(len(linhas), t_primeiro_ms, t_ultimo_ms, fps_cabecalho)
     for linha in linhas:
         linha["t_s"] = linha["k"] / fps
 

@@ -41,7 +41,7 @@ import numpy as np
 import pandas as pd
 
 from convencoes import ALTURA_ORIGINAL, LARGURA_ORIGINAL
-from io_csv import fps_medido as calcular_fps_medido
+from convencoes import fps_medido as calcular_fps_medido  # o nome fps_medido é da coluna
 
 # Quantos quadros de amostra salvar por vídeo, igualmente espaçados do primeiro
 # ao último: 3 dá início, meio e fim, o suficiente para ver iluminação, o
@@ -67,7 +67,7 @@ COLUNAS_METADADOS = [
     "n_quadros_cabecalho",  # int CAP_PROP_FRAME_COUNT (inclui os quadros escondidos pela lista de edição)
     "quadros_ocultos",    # int   n_quadros_cabecalho − n_quadros: quadros que a lista de edição (elst) do MP4 esconde
     "fps_cabecalho",      # float CAP_PROP_FPS (é o que o main.py usa em t_s = k / fps)
-    "fps_medido",         # float (n_quadros − 1) / tempo do último quadro, pelos timestamps
+    "fps_medido",         # float (n_quadros − 1) / (tempo do último − do primeiro quadro), pelos timestamps
     "duracao_s",          # float n_quadros / fps_medido (s)
     "ms_leitura_quadro",  # float tempo médio só para decodificar um quadro (ms); depende da máquina
 ]
@@ -105,7 +105,7 @@ def inspecionar(caminho: str, largura_esperada: int = LARGURA_ORIGINAL,
     fps_cabecalho = cap.get(cv2.CAP_PROP_FPS)
     n_cabecalho = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
-    n, largura, altura, t_ultimo_ms = 0, 0, 0, 0.0
+    n, largura, altura, t_primeiro_ms, t_ultimo_ms = 0, 0, 0, 0.0, 0.0
     t0 = time.perf_counter()
     while True:
         ok, quadro = cap.read()
@@ -118,6 +118,8 @@ def inspecionar(caminho: str, largura_esperada: int = LARGURA_ORIGINAL,
                 f"{caminho}: quadro k={n} com {largura} × {altura} px; "
                 f"esperado {largura_esperada} × {altura_esperada} px")
         t_ultimo_ms = cap.get(cv2.CAP_PROP_POS_MSEC)  # timestamp do quadro recém-lido
+        if n == 0:
+            t_primeiro_ms = t_ultimo_ms
         n += 1
     tempo_leitura = time.perf_counter() - t0
     cap.release()
@@ -125,7 +127,7 @@ def inspecionar(caminho: str, largura_esperada: int = LARGURA_ORIGINAL,
     if n == 0:
         raise ValueError(f"Nenhum quadro lido de {caminho}")
     # Com 1 quadro não há intervalo para medir; cai no valor do cabeçalho.
-    fps_medido = calcular_fps_medido(n, t_ultimo_ms, fps_cabecalho)
+    fps_medido = calcular_fps_medido(n, t_primeiro_ms, t_ultimo_ms, fps_cabecalho)
 
     return {
         "video": nome_video(caminho),

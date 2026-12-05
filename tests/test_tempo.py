@@ -10,16 +10,19 @@ import cv2  # noqa: E402
 
 import io_csv  # noqa: E402
 import main  # noqa: E402
+from convencoes import fps_medido  # noqa: E402
 
 N_QUADROS, FPS = 12, 10.0
 
 
 def test_fps_medido():
     # 675 quadros a 30000/1001: o último fica em 674 · 1001/30 ms
-    assert io_csv.fps_medido(675, 674 * 1001 / 30, 29.992) == pytest.approx(30000 / 1001)
+    assert fps_medido(675, 0.0, 674 * 1001 / 30, 29.992) == pytest.approx(30000 / 1001)
+    # vídeo que não começa em 0 ms: só o intervalo importa
+    assert fps_medido(675, 500.0, 500.0 + 674 * 1001 / 30, 29.992) == pytest.approx(30000 / 1001)
     # com 1 quadro não há intervalo: usa o valor de reserva
-    assert io_csv.fps_medido(1, 0.0, 29.992) == 29.992
-    assert io_csv.fps_medido(0, 0.0, 29.992) == 29.992
+    assert fps_medido(1, 0.0, 0.0, 29.992) == 29.992
+    assert fps_medido(0, 0.0, 0.0, 29.992) == 29.992
 
 
 @pytest.fixture
@@ -40,12 +43,19 @@ def test_processar_usa_fps_medido(video_sintetico, tmp_path, monkeypatch):
     monkeypatch.setattr(main.segmentacao, "segmentar", lambda q: q[..., 0])
     monkeypatch.setattr(main.segmentacao, "limpar", lambda m: m)
     monkeypatch.setattr(main.segmentacao, "selecionar_marcador", lambda m, e: (None, e))
-    # CAP_PROP_FPS errado de propósito, como no video1: o t_s não pode depender dele
-    get_original = cv2.VideoCapture.get
+    # CAP_PROP_FPS errado de propósito, como no video1: o t_s não pode depender dele.
+    # Embrulha o VideoCapture em vez de fazer subclasse de um tipo do OpenCV.
+    abrir_original = cv2.VideoCapture
 
-    class CapturaComFpsErrado(cv2.VideoCapture):
+    class CapturaComFpsErrado:
+        def __init__(self, caminho):
+            self._cap = abrir_original(caminho)
+
         def get(self, prop):
-            return 99.0 if prop == cv2.CAP_PROP_FPS else get_original(self, prop)
+            return 99.0 if prop == cv2.CAP_PROP_FPS else self._cap.get(prop)
+
+        def __getattr__(self, nome):
+            return getattr(self._cap, nome)
 
     monkeypatch.setattr(main.cv2, "VideoCapture", CapturaComFpsErrado)
     monkeypatch.chdir(tmp_path)  # o CSV vai para results/ dentro de tmp_path
