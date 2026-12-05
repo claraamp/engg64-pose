@@ -34,7 +34,8 @@ COR_AVISO = (0, 165, 255)
 # É só a referência do desenho: não depende do valor de ESCALA.
 LARGURA_REF = 960
 
-# O marcador é pequeno no quadro (~60×30 px a 1920 px, ~30×15 px a 960 px):
+# O marcador é pequeno no quadro: no video1 a elipse dá a ≈ 38 e b ≈ 21 px a
+# 1920 px, um marcador de ~66×36 px (~33×18 px a 960 px). Por isso
 # os eixos vão além da elipse para não sumirem sob o contorno e o centroide,
 # e o disco do centroide é pequeno (raio = espessura da linha) para não
 # cobrir o marcador. Como a espessura acompanha a largura, a proporção entre

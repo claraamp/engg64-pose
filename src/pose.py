@@ -17,8 +17,12 @@ from convencoes import ESCALA, para_original, wrap_pi
 
 # Abaixo deste alongamento ρ = a/b a região é quase circular e θI não é
 # confiável (μ20 ≈ μ02 e μ11 ≈ 0: o eixo principal fica indefinido). O
-# marcador é retangular (ρ bem acima disso); a cruz do piso fica perto de 1.
-# Só serve de aviso: quem decide rejeitar o quadro é a etapa 3 / main.py.
+# marcador real dá ρ ≈ 1,8 (quadro 200 do video1); a cruz do piso fica perto de 1.
+# Não descarta nada e a pose_imagem() NÃO avisa: o limiar só é usado em
+# ElipseEquivalente.orientacao_confiavel, que o overlay e o testar_momentos
+# mostram. Quem chama só a pose_imagem() e quer checar o θI deve chamar
+# elipse_equivalente() e olhar orientacao_confiavel. Quem decide rejeitar o
+# quadro é a etapa 3 / main.py.
 RHO_MIN_ORIENTACAO = 1.2
 
 
@@ -88,6 +92,9 @@ def pose_imagem(mascara: np.ndarray, escala: float = ESCALA) -> tuple[float, flo
     Entrada: máscara do marcador no quadro reduzido por `escala`.
     Retorna (uc, vc, thetaI): uc, vc em px na resolução ORIGINAL 3840×2160;
     thetaI em rad, (−π/2, π/2] (θI não muda com escala uniforme).
+    Não checa o alongamento: com ρ < RHO_MIN_ORIENTACAO o thetaI sai mesmo
+    assim, sem aviso. Para saber se ele é confiável, use
+    elipse_equivalente(mascara).orientacao_confiavel.
     """
     e = elipse_equivalente(mascara)
     uc, vc = para_original(e.u, e.v, escala)
