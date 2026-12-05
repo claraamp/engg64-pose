@@ -13,12 +13,12 @@ segmentacao.reduzir() em cada escala candidata. Compara:
 Uso:
     python src/escolher_escala.py                       # todos os vídeos de data/
     python src/escolher_escala.py data/video1.MP4 --passo 5
+    python src/escolher_escala.py --metodo hsv          # mede com a alternativa em HSV
 
-A segmentação daqui é um limiar simples em r − max(g, b) com o maior
-componente conexo, só para isolar o marcador nesta medição (o marcador é o
-maior componente vermelho em todos os quadros conferidos; a cruz do piso
-quase some com este limiar). A segmentação do pipeline é a de
-segmentacao.segmentar() e não depende deste script.
+O marcador é o maior componente conexo da máscara de segmentacao.segmentar()
+(o método escolhido em --metodo). A seleção do marcador do pipeline ainda não
+existe; o maior componente basta aqui porque o marcador é o maior componente
+vermelho em todos os quadros conferidos.
 
 A referência também vem dessa segmentação, então os desvios medem só o efeito
 da redução, não o erro absoluto da pose.
@@ -46,16 +46,12 @@ ESCALAS_CANDIDATAS = (0.5, 0.25, 0.2, 0.125, 0.1)
 # cobrindo o percurso inteiro.
 PASSO_QUADROS = 10
 
-# Limiar em r − max(g, b) (0–255). Com 80, o marcador fica inteiro (~9000 px
-# em 3840×2160) e a cruz do piso cai para menos de 400 px.
-LIMIAR_VERMELHO = 80
-
 COLUNAS_MEDICAO = [
     "video",           # str
     "k",               # int   índice do quadro
     "escala",          # float fator de redução
     "ms_reduzir",      # float tempo de segmentacao.reduzir (ms); 0 na escala 1
-    "ms_segmentar",    # float tempo do limiar + componentes conexos (ms)
+    "ms_segmentar",    # float tempo da segmentar() + componentes conexos (ms)
     "area_px",         # int   área do marcador no quadro reduzido (px)
     "eixo_menor_px",   # float eixo menor da elipse equivalente no quadro reduzido (px)
     "uc_px",           # float centroide u na resolução original (px)
@@ -66,11 +62,10 @@ COLUNAS_MEDICAO = [
 ]
 
 
-def mascara_marcador(quadro_bgr: np.ndarray, limiar: int = LIMIAR_VERMELHO) -> np.ndarray | None:
-    """Maior componente com r − max(g, b) > limiar (uint8 0/255), ou None se não houver."""
-    q = quadro_bgr.astype(np.int16)
-    vermelho = (q[..., 2] - np.maximum(q[..., 0], q[..., 1])) > limiar
-    n, rotulos, stats, _ = cv2.connectedComponentsWithStats(vermelho.astype(np.uint8), connectivity=8)
+def mascara_marcador(quadro_bgr: np.ndarray, metodo: str = segmentacao.METODO_SEGMENTACAO) -> np.ndarray | None:
+    """Maior componente da máscara de segmentacao.segmentar() (uint8 0/255), ou None se não houver."""
+    vermelho = segmentacao.segmentar(quadro_bgr, metodo)
+    n, rotulos, stats, _ = cv2.connectedComponentsWithStats(vermelho, connectivity=8)
     if n < 2:
         return None
     maior = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
@@ -85,12 +80,13 @@ def eixo_menor(mascara: np.ndarray) -> float:
     return float(4 * np.sqrt(max(lambda2, 0.0) / m["m00"]))
 
 
-def medir_quadro(quadro: np.ndarray, escala: float) -> dict | None:
+def medir_quadro(quadro: np.ndarray, escala: float,
+                 metodo: str = segmentacao.METODO_SEGMENTACAO) -> dict | None:
     """Reduz, segmenta e estima a pose na imagem numa escala. None se não achar o marcador."""
     t0 = time.perf_counter()
     reduzido = segmentacao.reduzir(quadro, escala)
     t1 = time.perf_counter()
-    mascara = mascara_marcador(reduzido)
+    mascara = mascara_marcador(reduzido, metodo)
     t2 = time.perf_counter()
     if mascara is None:
         return None
@@ -108,7 +104,8 @@ def medir_quadro(quadro: np.ndarray, escala: float) -> dict | None:
 
 
 def medir_video(caminho: str, H: np.ndarray, escalas=ESCALAS_CANDIDATAS,
-                passo: int = PASSO_QUADROS) -> pd.DataFrame:
+                passo: int = PASSO_QUADROS,
+                metodo: str = segmentacao.METODO_SEGMENTACAO) -> pd.DataFrame:
     """Mede um quadro a cada `passo` em todas as escalas. Saída: colunas de COLUNAS_MEDICAO."""
     cap = cv2.VideoCapture(caminho)
     if not cap.isOpened():
@@ -119,14 +116,14 @@ def medir_video(caminho: str, H: np.ndarray, escalas=ESCALAS_CANDIDATAS,
         if not ok:
             break
         if k % passo == 0:
-            ref = medir_quadro(quadro, 1.0)
+            ref = medir_quadro(quadro, 1.0, metodo)
             if ref is None:
                 # sem referência não há desvio a medir; a linha vazia entra no sem_marcador
                 linhas.append({"video": nome_video(caminho), "k": k, "escala": 1.0})
             else:
                 Xr, Yr = pose.imagem_para_mundo(ref["uc_px"], ref["vc_px"], H)
                 for escala in (1.0, *escalas):
-                    m = ref if escala == 1.0 else medir_quadro(quadro, escala)
+                    m = ref if escala == 1.0 else medir_quadro(quadro, escala, metodo)
                     if m is None:
                         linhas.append({"video": nome_video(caminho), "k": k, "escala": escala})
                         continue
@@ -187,10 +184,11 @@ def _tabela_escalas(r: pd.DataFrame) -> str:
     return "\n".join(linhas)
 
 
-def main(videos: list[str], H: np.ndarray, passo: int = PASSO_QUADROS, saida: str = PASTA_SAIDA):
-    df = pd.concat([medir_video(v, H, passo=passo) for v in videos], ignore_index=True)
+def main(videos: list[str], H: np.ndarray, passo: int = PASSO_QUADROS, saida: str = PASTA_SAIDA,
+         metodo: str = segmentacao.METODO_SEGMENTACAO):
+    df = pd.concat([medir_video(v, H, passo=passo, metodo=metodo) for v in videos], ignore_index=True)
     os.makedirs(saida, exist_ok=True)
-    destino = os.path.join(saida, "escolha_escala.csv")
+    destino = os.path.join(saida, f"escolha_escala_{metodo}.csv")
     df.to_csv(destino, index=False, float_format="%.6f", encoding="utf-8")
     r = resumo(df)
     print(f"Medições em {destino}\n")
@@ -207,8 +205,10 @@ if __name__ == "__main__":
     ap.add_argument("--H", default="data/H.txt", help="matriz 3×3 mundo(mm) -> imagem(px)")
     ap.add_argument("--passo", type=int, default=PASSO_QUADROS, help="medir um quadro a cada N")
     ap.add_argument("--saida", default=PASTA_SAIDA, help="pasta de saída")
+    ap.add_argument("--metodo", default=segmentacao.METODO_SEGMENTACAO, choices=("diferenca", "hsv"),
+                    help="método da segmentacao.segmentar()")
     a = ap.parse_args()
     videos = a.videos or listar_videos()
     if not videos:
         raise SystemExit("Nenhum vídeo encontrado em data/")
-    main(videos, np.loadtxt(a.H), a.passo, a.saida)
+    main(videos, np.loadtxt(a.H), a.passo, a.saida, a.metodo)
