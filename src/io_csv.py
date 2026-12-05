@@ -16,8 +16,25 @@ from convencoes import (
 )
 
 
+def fps_medido(n_quadros: int, t_ultimo_ms: float, fps_reserva: float) -> float:
+    """Taxa de quadros pelos timestamps: (n_quadros − 1) / tempo do último quadro.
+
+    Entrada: nº de quadros lidos, CAP_PROP_POS_MSEC do último (ms) e o fps a
+    usar quando não há intervalo para medir (1 quadro só). Saída: quadros/s.
+    Não usar CAP_PROP_FPS no lugar: no video1 ele dá 29,992 em vez de
+    30000/1001 (ver inspecionar_videos.py), e o t_s do último quadro sairia
+    17 ms menor que o timestamp real.
+    """
+    if n_quadros > 1 and t_ultimo_ms > 0:
+        return (n_quadros - 1) / (t_ultimo_ms / 1000)
+    return fps_reserva
+
+
 def nova_linha(video: str, k: int, fps: float) -> dict:
-    """Linha de um quadro ainda sem detecção (inválida por padrão)."""
+    """Linha de um quadro ainda sem detecção (inválida por padrão).
+
+    `fps` deve ser o medido (fps_medido), não o CAP_PROP_FPS.
+    """
     linha = {c: np.nan for c in COLUNAS_CSV}
     linha.update(video=video, k=int(k), t_s=k / fps, valido=0)
     return linha

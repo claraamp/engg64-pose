@@ -41,6 +41,7 @@ import numpy as np
 import pandas as pd
 
 from convencoes import ALTURA_ORIGINAL, LARGURA_ORIGINAL
+from io_csv import fps_medido as calcular_fps_medido
 
 # Quantos quadros de amostra salvar por vídeo, igualmente espaçados do primeiro
 # ao último: 3 dá início, meio e fim, o suficiente para ver iluminação, o
@@ -124,7 +125,7 @@ def inspecionar(caminho: str, largura_esperada: int = LARGURA_ORIGINAL,
     if n == 0:
         raise ValueError(f"Nenhum quadro lido de {caminho}")
     # Com 1 quadro não há intervalo para medir; cai no valor do cabeçalho.
-    fps_medido = (n - 1) / (t_ultimo_ms / 1000) if n > 1 and t_ultimo_ms > 0 else fps_cabecalho
+    fps_medido = calcular_fps_medido(n, t_ultimo_ms, fps_cabecalho)
 
     return {
         "video": nome_video(caminho),

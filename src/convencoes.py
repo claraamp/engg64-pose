@@ -92,7 +92,7 @@ def para_reduzida(u, v, escala: float = ESCALA):
 COLUNAS_CSV = [
     "video",       # str   identificador do vídeo (nome do arquivo sem extensão)
     "k",           # int   índice do quadro, começando em 0 (respeitando a lista de edição do MP4)
-    "t_s",         # float tempo do quadro em s: k / fps
+    "t_s",         # float tempo do quadro em s: k / fps, fps medido pelos timestamps (io_csv.fps_medido), não CAP_PROP_FPS
     "valido",      # int   1 = detecção válida, 0 = inválida
     "uc_px",       # float centroide u na imagem ORIGINAL (px)
     "vc_px",       # float centroide v na imagem ORIGINAL (px)
