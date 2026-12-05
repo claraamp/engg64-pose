@@ -75,3 +75,20 @@ def test_eixo_menor_de_um_retangulo():
     m = np.zeros((300, 400), np.uint8)
     cv2.rectangle(m, (100, 120), (239, 179), 255, -1)  # 140 × 60 px
     assert escolher_escala.eixo_menor(m) == pytest.approx(2 * 60 / np.sqrt(3), rel=0.01)
+
+
+def test_medir_video_registra_quadro_sem_marcador(tmp_path):
+    # quadro 0 sem marcador, quadro 1 com marcador
+    caminho = str(tmp_path / "dois_quadros.avi")
+    w = cv2.VideoWriter(caminho, cv2.VideoWriter_fourcc(*"MJPG"), 10.0, (LARGURA_ORIGINAL, ALTURA_ORIGINAL))
+    if not w.isOpened():
+        pytest.skip("OpenCV sem codec MJPG para escrever o vídeo de teste")
+    w.write(np.full((ALTURA_ORIGINAL, LARGURA_ORIGINAL, 3), 90, np.uint8))
+    w.write(_quadro_com_marcador())
+    w.release()
+    df = escolher_escala.medir_video(caminho, np.eye(3), escalas=(0.5,), passo=1)
+    r = escolher_escala.resumo(df)
+    assert r.loc[("dois_quadros", 1.0), "quadros"] == 2
+    assert r.loc[("dois_quadros", 1.0), "sem_marcador"] == 1
+    assert r.loc[("dois_quadros", 0.5), "sem_marcador"] == 0
+    assert "**dois_quadros** (2 quadros)" in escolher_escala.tabela_markdown(r)

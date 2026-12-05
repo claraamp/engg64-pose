@@ -120,7 +120,10 @@ def medir_video(caminho: str, H: np.ndarray, escalas=ESCALAS_CANDIDATAS,
             break
         if k % passo == 0:
             ref = medir_quadro(quadro, 1.0)
-            if ref is not None:
+            if ref is None:
+                # sem referência não há desvio a medir; a linha vazia entra no sem_marcador
+                linhas.append({"video": nome_video(caminho), "k": k, "escala": 1.0})
+            else:
                 Xr, Yr = pose.imagem_para_mundo(ref["uc_px"], ref["vc_px"], H)
                 for escala in (1.0, *escalas):
                     m = ref if escala == 1.0 else medir_quadro(quadro, escala)
@@ -140,8 +143,8 @@ def medir_video(caminho: str, H: np.ndarray, escalas=ESCALAS_CANDIDATAS,
 
 
 def resumo(df: pd.DataFrame) -> pd.DataFrame:
-    """Uma linha por escala: medianas, p95 e máximos dos desvios."""
-    g = df.groupby("escala", sort=False)
+    """Uma linha por vídeo e escala: medianas, p95 e máximos dos desvios."""
+    g = df.groupby(["video", "escala"], sort=False)
     r = pd.DataFrame({
         "quadros": g["k"].size(),
         "sem_marcador": g["area_px"].apply(lambda s: int(s.isna().sum())),
@@ -156,11 +159,19 @@ def resumo(df: pd.DataFrame) -> pd.DataFrame:
         "desvio_theta_p95": g["desvio_theta_graus"].quantile(0.95),
         "desvio_theta_max": g["desvio_theta_graus"].max(),
     })
-    return r.sort_index(ascending=False)
+    return r.sort_index(level=["video", "escala"], ascending=[True, False])
 
 
 def tabela_markdown(r: pd.DataFrame) -> str:
-    """Resumo para colar no relatório ou no PR."""
+    """Resumo para colar no relatório ou no PR, uma tabela por vídeo."""
+    partes = []
+    for video, rv in r.groupby(level="video", sort=False):
+        partes.append(f"**{video}** ({int(rv['quadros'].iloc[0])} quadros)\n\n"
+                      + _tabela_escalas(rv.droplevel("video")))
+    return "\n\n".join(partes)
+
+
+def _tabela_escalas(r: pd.DataFrame) -> str:
     linhas = [
         "| Escala | Quadro (px) | Reduzir (ms) | Segmentar (ms) | Área do marcador (px) | Eixo menor (px) "
         "| Desvio do centroide (mm): mediana / p95 / máx | Desvio de θI (°): mediana / p95 / máx |",

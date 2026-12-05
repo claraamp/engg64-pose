@@ -67,9 +67,11 @@ ALTURA_ORIGINAL = 2160
 # Os vídeos são yuvj420p: a cor já vem em 1920×1080, e a máscara de vermelho
 # em 3840×2160 sai em blocos de 2×2. Reduzir pela metade não perde nada: o
 # centroide e o θI ficam a menos de 0,03 mm e 0,01° dos da resolução original.
-# Com 0,25 o desvio chega a 1 mm e 1,3°. O custo de 0,5 (reduzir + segmentar,
-# ~13 ms/quadro contra ~7 ms a 0,25) é pequeno perto da decodificação do quadro
-# 4K (5–28 ms). Medição: src/escolher_escala.py.
+# Com 0,25 o desvio chega a 1 mm e 1,3°. Medição: src/escolher_escala.py.
+# Custo (provisório): reduzir + segmentar leva ~13 ms/quadro a 0,5 contra ~7 ms
+# a 0,25, pouco perto da decodificação do quadro 4K (5–28 ms). Esse tempo é do
+# limiar simples do escolher_escala.py, não da segmentar() do pipeline: medir
+# de novo quando a segmentação estiver pronta.
 ESCALA = 0.5
 
 
