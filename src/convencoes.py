@@ -73,7 +73,7 @@ ALTURA_ORIGINAL = 2160
 # 0,01° dos da resolução original. Com 0,25 o desvio chega a 1 mm e 1,3°.
 # Medição: src/escolher_escala.py.
 # O argumento NÃO vale para S e V do HSV, que dependem do brilho: no video1,
-# k = 338, variam dentro de 87% dos blocos 2×2 do marcador.
+# k = 337, variam dentro de 89% dos blocos 2×2 do marcador (docs/escala.md).
 # Custo (provisório): reduzir + segmentar leva ~13 ms/quadro a 0,5 contra ~7 ms
 # a 0,25, pouco perto da decodificação do quadro 4K (5–28 ms). Esse tempo é do
 # limiar simples do escolher_escala.py, não da segmentar() do pipeline: quando

@@ -21,16 +21,16 @@ Na conversão para RGB, o Y entra igual nos três canais (R = Y + a·Cr, G = Y �
 
 Consequência: dentro de cada bloco 2 × 2, r − max(g, b) e H são constantes, e a máscara de vermelho em 3840 × 2160 sai em blocos de 2 × 2. Reduzir pela metade junta exatamente esses blocos e não perde informação de cor. As exceções vêm do arredondamento e da saturação dos canais em 0 e 255.
 
-Medição no video1, quadro k = 338: em quantos blocos 2 × 2 cada grandeza varia (máximo − mínimo > 0).
+Medição no video1, quadro k = 337 (a amostra do meio, `results/amostras/video1_k0337.jpg`): em quantos blocos 2 × 2 cada grandeza varia (máximo − mínimo > 0). Blocos do marcador são os blocos 2 × 2 com os 4 pixels na máscara r − max(g, b) > 80 com o maior componente, em 3840 × 2160; neste quadro nenhum bloco é misto (só parte dos pixels na máscara), então são 2391 com qualquer das duas definições.
 
-| Grandeza | Blocos constantes no quadro inteiro | Blocos do marcador (2390) em que varia | Variação no marcador: mediana / p95 |
+| Grandeza | Blocos constantes no quadro inteiro | Blocos do marcador (2391) em que varia | Variação no marcador: mediana / p95 |
 |---|---|---|---|
-| r − max(g, b) | 99,9% | 0,3% | 0 / 0 |
-| H | 99,9% | 0,4% | 0 / 0 |
-| S | 86,9% | 87% | 3 / 20 |
-| V | 64,1% | 88% | 2 / 15 |
+| r − max(g, b) | 99,9% | 0,2% (5 blocos, todos com algum canal saturado em 0 ou 255) | 0 / 0 |
+| H | 99,9% | 0,2% (os mesmos 5) | 0 / 0 |
+| S | 86,9% | 89% | 3 / 17,5 |
+| V | 63,8% | 89% | 2 / 14 |
 
-Na máscara com limiar r − max(g, b) > 80 em 3840 × 2160, só 1 dos 2404 blocos 2 × 2 do marcador não é uniforme.
+Em todos os quadros, a máscara r − max(g, b) > 80 em 3840 × 2160 quase não tem blocos 2 × 2 mistos: 0,012% dos blocos no video1 (no máximo 9 por quadro, em 675 quadros) e 0,035% no video2 (no máximo 14 por quadro, em 360 quadros).
 
 ## Medição por escala
 
@@ -80,4 +80,4 @@ python src/escolher_escala.py                 # todos os vídeos de data/, 1 qua
 python src/escolher_escala.py data/video1.MP4 --passo 5
 ```
 
-A tabela dos blocos 2 × 2 foi uma medição à parte: ler o quadro k = 338 do video1 com o OpenCV, calcular r − max(g, b) e o HSV (`cv2.cvtColor`) em 3840 × 2160 e, para cada bloco 2 × 2, o máximo menos o mínimo de cada grandeza; o marcador é a máscara do `escolher_escala.mascara_marcador`.
+A tabela dos blocos 2 × 2 foi uma medição à parte: ler o quadro k = 337 do video1 com o OpenCV, calcular r − max(g, b) e o HSV (`cv2.cvtColor`) em 3840 × 2160 e, para cada bloco 2 × 2, o máximo menos o mínimo de cada grandeza; o marcador é a máscara do `escolher_escala.mascara_marcador`. A contagem de blocos mistos usa a mesma máscara em todos os quadros.
