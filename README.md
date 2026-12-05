@@ -17,6 +17,7 @@ src/
   graficos.py      figuras do relatório (Amanda)
   csv_ficticio.py  CSV de mentira no formato certo, para testar métricas e gráficos
   inspecionar_videos.py  metadados dos vídeos (fps, quadros, resolução) e quadros de amostra
+  escolher_escala.py  medição que justifica a ESCALA (desvio da pose e tempo por escala)
 tests/             testes das convenções (pytest)
 notebooks/         notebook para rodar no Colab
 data/              vídeos e H.txt (vídeos fora do git)

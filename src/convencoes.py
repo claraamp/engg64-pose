@@ -15,8 +15,8 @@ Imagem
       baixo, θI positivo aparece HORÁRIO na tela.
     - θI vem de ½·atan2(2μ11, μ20 − μ02), portanto θI ∈ (−π/2, π/2].
 Escala
-    - Os quadros são processados reduzidos pelo fator ESCALA (definido pela
-      Júlia na etapa 1). uc, vc no CSV são SEMPRE na resolução original
+    - Os quadros são processados reduzidos pelo fator ESCALA = 0.5
+      (1920×1080; justificativa no comentário da constante). uc, vc no CSV são SEMPRE na resolução original
       3840×2160, porque é nela que a homografia H vale.
     - Converter com `para_original()` / `para_reduzida()` — nunca à mão.
     - θI não muda com escala uniforme (mesmo fator em u e v).
@@ -63,9 +63,14 @@ import numpy as np
 LARGURA_ORIGINAL = 3840
 ALTURA_ORIGINAL = 2160
 
-# Fator de redução usado no processamento (ex.: 0.25 -> 960×540).
-# TODO(Júlia, até 19/11): fixar o valor e justificar no relatório.
-ESCALA = 0.25
+# Fator de redução usado no processamento: 0.5 -> 1920×1080.
+# Os vídeos são yuvj420p: a cor já vem em 1920×1080, e a máscara de vermelho
+# em 3840×2160 sai em blocos de 2×2. Reduzir pela metade não perde nada: o
+# centroide e o θI ficam a menos de 0,03 mm e 0,01° dos da resolução original.
+# Com 0,25 o desvio chega a 1 mm e 1,3°. O custo de 0,5 (reduzir + segmentar,
+# ~13 ms/quadro contra ~7 ms a 0,25) é pequeno perto da decodificação do quadro
+# 4K (5–28 ms). Medição: src/escolher_escala.py.
+ESCALA = 0.5
 
 
 def para_original(u_s, v_s, escala: float = ESCALA):
