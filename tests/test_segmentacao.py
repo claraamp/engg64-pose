@@ -92,3 +92,50 @@ def test_medir_video_registra_quadro_sem_marcador(tmp_path):
     assert r.loc[("dois_quadros", 1.0), "sem_marcador"] == 1
     assert r.loc[("dois_quadros", 0.5), "sem_marcador"] == 0
     assert "**dois_quadros** (2 quadros)" in escolher_escala.tabela_markdown(r)
+
+
+def _cor(bgr, tamanho=(8, 8)):
+    return np.full((*tamanho, 3), bgr, np.uint8)
+
+
+def test_segmentar_formato_da_mascara():
+    q = _quadro_com_marcador()
+    for metodo in ("diferenca", "hsv"):
+        m = segmentacao.segmentar(segmentacao.reduzir(q, 0.5), metodo)
+        assert m.shape == (1080, 1920) and m.dtype == np.uint8
+        assert set(np.unique(m)) == {0, 255}
+
+
+@pytest.mark.parametrize("metodo", ["diferenca", "hsv"])
+@pytest.mark.parametrize("bgr, esperado", [
+    (VERMELHO, 255),          # marcador
+    ((90, 90, 90), 0),        # piso cinza
+    ((255, 255, 255), 0),     # reflexo saturado
+    ((240, 235, 250), 0),     # reflexo levemente rosado
+    ((0, 255, 255), 0),       # amarelo
+    ((255, 255, 0), 0),       # g e b acima de r: não pode dar a volta no uint8
+])
+def test_segmentar_cores(metodo, bgr, esperado):
+    assert np.all(segmentacao.segmentar(_cor(bgr), metodo) == esperado)
+
+
+def test_segmentar_diferenca_no_limiar():
+    t = segmentacao.LIMIAR_VERMELHO
+    assert np.all(segmentacao.segmentar(_cor((50, 50, 50 + t)), "diferenca") == 0)
+    assert np.all(segmentacao.segmentar(_cor((50, 50, 51 + t)), "diferenca") == 255)
+
+
+def test_segmentar_rejeita_cor_da_cruz():
+    # cor típica da cruz do piso: r − max(g, b) ≈ 68 (mediana medida)
+    assert np.all(segmentacao.segmentar(_cor((110, 105, 178)), "diferenca") == 0)
+
+
+@pytest.mark.parametrize("matiz, esperado", [(2, 255), (178, 255), (15, 0), (90, 0)])
+def test_segmentar_hsv_dos_dois_lados_do_zero(matiz, esperado):
+    bgr = cv2.cvtColor(np.uint8([[[matiz, 220, 200]]]), cv2.COLOR_HSV2BGR)[0, 0]
+    assert np.all(segmentacao.segmentar(_cor(tuple(int(c) for c in bgr)), "hsv") == esperado)
+
+
+def test_segmentar_metodo_desconhecido():
+    with pytest.raises(ValueError, match="desconhecido"):
+        segmentacao.segmentar(_cor((0, 0, 0)), "lab")
