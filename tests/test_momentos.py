@@ -13,6 +13,7 @@ import cv2  # noqa: E402
 import pose  # noqa: E402
 from convencoes import ALTURA_ORIGINAL, ESCALA, LARGURA_ORIGINAL, para_original  # noqa: E402
 from overlay import desenhar_overlay  # noqa: E402
+from testar_momentos import escala_da_mascara  # noqa: E402
 
 # Tamanho do quadro reduzido com a ESCALA do contrato (1920×1080 a 0,5,
 # 960×540 a 0,25). As máscaras abaixo cabem nos dois tamanhos.
@@ -148,3 +149,42 @@ def test_overlay_sem_deteccao():
     quadro = np.zeros((*FORMA, 3), np.uint8)
     saida = desenhar_overlay(quadro, None, k=3)
     assert saida.shape == quadro.shape and saida.any()
+
+
+# --------------------------------------------------------------------------
+# Revisão da Amanda (#6)
+# --------------------------------------------------------------------------
+
+def test_um_pixel_tem_rho_nan_e_orientacao_nao_confiavel():
+    m = np.zeros(FORMA, np.uint8)
+    m[50, 60] = 255
+    e = pose.elipse_equivalente(m)
+    assert e.a == 0 and e.b == 0
+    assert np.isnan(e.rho)
+    assert not e.orientacao_confiavel
+
+
+def test_linha_de_1_px_tem_rho_inf_e_orientacao_confiavel():
+    m = np.zeros(FORMA, np.uint8)
+    m[100, 200:300] = 255
+    e = pose.elipse_equivalente(m)
+    assert e.b == 0 and e.a > 0
+    assert e.rho == float("inf") and e.orientacao_confiavel
+
+
+def test_overlay_recusa_mascara_com_outra_proporcao():
+    m = _retangulo((300, 200), (120, 50), 30, forma=(540, 960))
+    with pytest.raises(ValueError):
+        desenhar_overlay(np.zeros((2160, 2160, 3), np.uint8), m)   # quadro 1:1
+    alta = _retangulo((300, 200), (120, 50), 30, forma=(600, 960))   # máscara não 16:9
+    with pytest.raises(ValueError):
+        desenhar_overlay(np.zeros((2160, 3840, 3), np.uint8), alta)
+    # 16:9 em outro tamanho continua valendo
+    assert desenhar_overlay(np.zeros((1080, 1920, 3), np.uint8), m).shape == (1080, 1920, 3)
+
+
+def test_escala_da_mascara_exige_16_9():
+    assert escala_da_mascara(np.zeros((1080, 1920), np.uint8)) == 0.5
+    assert escala_da_mascara(np.zeros((540, 960), np.uint8)) == 0.25
+    with pytest.raises(ValueError):
+        escala_da_mascara(np.zeros((600, 960), np.uint8))

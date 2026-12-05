@@ -86,6 +86,7 @@ def desenhar_overlay(quadro_bgr: np.ndarray, mascara: np.ndarray | None,
 
     # Fator entre a máscara e o quadro em que desenhamos
     s = larg / mascara.shape[1]
+    _checar_proporcao(saida.shape[:2], mascara.shape[:2])
 
     def para_quadro(u, v):
         return (np.asarray(u) + 0.5) * s - 0.5, (np.asarray(v) + 0.5) * s - 0.5
@@ -125,6 +126,19 @@ def desenhar_overlay(quadro_bgr: np.ndarray, mascara: np.ndarray | None,
         linhas_texto.append("thetaI pouco confiavel (rho baixo)")
     _escrever(saida, linhas_texto, fonte, esp, aviso)
     return saida
+
+
+def _checar_proporcao(forma_quadro, forma_mascara):
+    """Levanta ValueError se quadro e máscara não tiverem a mesma proporção.
+
+    A escala entre os dois sai da largura; se a altura não bater com ela (até
+    1 px da máscara de arredondamento), o centroide vertical sairia errado.
+    """
+    (hq, wq), (hm, wm) = forma_quadro, forma_mascara
+    s = wq / wm
+    if abs(hm * s - hq) > s:
+        raise ValueError(f"máscara {wm}×{hm} e quadro {wq}×{hq} com proporções "
+                         "diferentes: a escala sai da largura e o v ficaria errado")
 
 
 def _escrever(img, linhas, fonte, esp, aviso=False):

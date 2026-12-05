@@ -46,6 +46,20 @@ def mascara_sintetica(angulo_graus: float, escala: float = ESCALA,
     return m
 
 
+def escala_da_mascara(mascara: np.ndarray) -> float:
+    """Escala da máscara em relação a 3840×2160, tirada da largura.
+
+    Levanta ValueError se a máscara não for 16:9 (com folga de 1 px de
+    arredondamento): com outra proporção, o vc sairia errado sem aviso.
+    """
+    h, w = mascara.shape[:2]
+    escala = w / LARGURA_ORIGINAL
+    if abs(h - ALTURA_ORIGINAL * escala) > 1:
+        raise ValueError(f"máscara {w}×{h} não é 16:9: esperado {w}×"
+                         f"{ALTURA_ORIGINAL * escala:g} para a largura {w}")
+    return escala
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mascara", help="PNG da máscara (marcador claro, fundo escuro)")
@@ -71,7 +85,7 @@ def main():
     else:
         fundo = cv2.cvtColor(mascara // 3, cv2.COLOR_GRAY2BGR)
 
-    escala = mascara.shape[1] / LARGURA_ORIGINAL
+    escala = escala_da_mascara(mascara)
     e = pose.elipse_equivalente(mascara)
     uc, vc, th = pose.pose_imagem(mascara, escala)
 
