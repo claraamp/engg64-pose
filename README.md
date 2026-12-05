@@ -19,6 +19,7 @@ src/
   inspecionar_videos.py  metadados dos vídeos (fps, quadros, resolução) e quadros de amostra
   escolher_escala.py  medição que justifica a ESCALA (desvio da pose e tempo por escala)
 tests/             testes das convenções (pytest)
+docs/              registro dos resultados e das escolhas (ex.: escala.md)
 notebooks/         notebook para rodar no Colab
 data/              vídeos e H.txt (vídeos fora do git)
 results/           CSVs, .mat, figuras e vídeos gerados (fora do git)
