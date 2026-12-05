@@ -30,6 +30,8 @@ def reduzir(quadro_bgr: np.ndarray, escala: float) -> np.ndarray:
     Levanta ValueError se o quadro não for 3840×2160 (a H_L só vale nessa
     resolução) ou se a escala não der um tamanho inteiro nos dois eixos: o
     para_original() supõe o mesmo fator exato em u e v.
+    Com escala 1 devolve o próprio quadro de entrada, não uma cópia: desenhar
+    sobre o resultado altera o quadro original.
     """
     altura, largura = quadro_bgr.shape[:2]
     if (largura, altura) != (LARGURA_ORIGINAL, ALTURA_ORIGINAL):
