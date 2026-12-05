@@ -15,9 +15,10 @@ Imagem
       baixo, θI positivo aparece HORÁRIO na tela.
     - θI vem de ½·atan2(2μ11, μ20 − μ02), portanto θI ∈ (−π/2, π/2].
 Escala
-    - Os quadros são processados reduzidos pelo fator ESCALA (definido pela
-      Júlia na etapa 1). uc, vc no CSV são SEMPRE na resolução original
-      3840×2160, porque é nela que a homografia H vale.
+    - Os quadros são processados reduzidos pelo fator ESCALA = 0.5
+      (1920×1080; justificativa no comentário da constante). uc, vc no
+      CSV são SEMPRE na resolução original 3840×2160, porque é nela que a
+      homografia H vale.
     - Converter com `para_original()` / `para_reduzida()` — nunca à mão.
     - θI não muda com escala uniforme (mesmo fator em u e v).
 Mundo
@@ -63,9 +64,21 @@ import numpy as np
 LARGURA_ORIGINAL = 3840
 ALTURA_ORIGINAL = 2160
 
-# Fator de redução usado no processamento (ex.: 0.25 -> 960×540).
-# TODO(Júlia, até 19/11): fixar o valor e justificar no relatório.
-ESCALA = 0.25
+# Fator de redução usado no processamento: 0.5 -> 1920×1080.
+# Os vídeos são yuvj420p: o brilho Y vem em 3840×2160, mas a cor (Cb, Cr) só
+# em 1920×1080. Na conversão para RGB, R − G e R − B não dependem de Y, então
+# r − max(g, b) e o matiz H do HSV são constantes em blocos de 2×2, e a máscara
+# de vermelho em 3840×2160 sai nesses blocos. Para um limiar só de cor, reduzir
+# pela metade não perde nada: o centroide e o θI ficam a menos de 0,03 mm e
+# 0,01° dos da resolução original. Com 0,25 o desvio chega a 1 mm e 1,3°.
+# Medição: src/escolher_escala.py.
+# O argumento NÃO vale para S e V do HSV, que dependem do brilho: no video1,
+# k = 337, variam dentro de 89% dos blocos 2×2 do marcador (docs/escala.md).
+# Custo (provisório): reduzir + segmentar leva ~13 ms/quadro a 0,5 contra ~7 ms
+# a 0,25, pouco perto da decodificação do quadro 4K (5–28 ms). Esse tempo é do
+# limiar simples do escolher_escala.py, não da segmentar() do pipeline: quando
+# a segmentação estiver pronta, medir de novo o tempo e também o desvio.
+ESCALA = 0.5
 
 
 def para_original(u_s, v_s, escala: float = ESCALA):
