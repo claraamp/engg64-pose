@@ -18,7 +18,7 @@ import numpy as np
 import io_csv
 import pose
 import segmentacao
-from convencoes import ESCALA, caminho_csv
+from convencoes import ESCALA, caminho_csv, fps_medido
 
 
 def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
@@ -27,16 +27,22 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
     cap = cv2.VideoCapture(caminho_video)
     if not cap.isOpened():
         raise FileNotFoundError(caminho_video)
-    fps = cap.get(cv2.CAP_PROP_FPS)
+    fps_cabecalho = cap.get(cv2.CAP_PROP_FPS)
 
     linhas, estado, psi_ant, tempos = [], None, None, []
+    t_primeiro_ms = t_ultimo_ms = 0.0
     k = 0
     while max_quadros is None or k < max_quadros:
         ok, quadro = cap.read()
         if not ok:
             break
+        t_ultimo_ms = cap.get(cv2.CAP_PROP_POS_MSEC)  # timestamp do quadro recém-lido
+        if k == 0:
+            t_primeiro_ms = t_ultimo_ms
         t0 = time.perf_counter()
-        linha = io_csv.nova_linha(video, k, fps)
+        # t_s fica NaN até o fps medido ser calculado, depois do loop: não usar
+        # linha["t_s"] aqui dentro (o fps do cabeçalho erraria até 17 ms)
+        linha = io_csv.nova_linha(video, k, np.nan)
 
         reduzido = segmentacao.reduzir(quadro, ESCALA)
         mascara = segmentacao.limpar(segmentacao.segmentar(reduzido))
@@ -54,6 +60,12 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
         linhas.append(linha)
         k += 1
     cap.release()
+
+    # t_s = k / fps com o fps medido pelos timestamps, não o CAP_PROP_FPS
+    # (no video1 o cabeçalho dá 29,992; a taxa real é 30000/1001).
+    fps = fps_medido(len(linhas), t_primeiro_ms, t_ultimo_ms, fps_cabecalho)
+    for linha in linhas:
+        linha["t_s"] = linha["k"] / fps
 
     df = io_csv.salvar(linhas, caminho_csv(video))
     print(f"{video}: {len(df)} quadros, {df['valido'].mean():.1%} válidos, "

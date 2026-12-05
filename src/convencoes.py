@@ -92,7 +92,7 @@ def para_reduzida(u, v, escala: float = ESCALA):
 COLUNAS_CSV = [
     "video",       # str   identificador do vídeo (nome do arquivo sem extensão)
     "k",           # int   índice do quadro, começando em 0 (respeitando a lista de edição do MP4)
-    "t_s",         # float tempo do quadro em s: k / fps
+    "t_s",         # float tempo do quadro em s: k / fps, fps medido pelos timestamps (fps_medido), não CAP_PROP_FPS
     "valido",      # int   1 = detecção válida, 0 = inválida
     "uc_px",       # float centroide u na imagem ORIGINAL (px)
     "vc_px",       # float centroide v na imagem ORIGINAL (px)
@@ -107,6 +107,23 @@ COLUNAS_POSE = COLUNAS_CSV[4:]  # ficam NaN quando valido = 0
 CSV_SEPARADOR = ","        # vírgula separa colunas
 CSV_DECIMAIS = "%.6f"      # ponto decimal, 6 casas
 CSV_ENCODING = "utf-8"
+
+
+def fps_medido(n_quadros: int, t_primeiro_ms: float, t_ultimo_ms: float,
+               fps_reserva: float) -> float:
+    """Taxa de quadros pelos timestamps: (n_quadros − 1) / (t_último − t_primeiro).
+
+    Entrada: nº de quadros lidos, CAP_PROP_POS_MSEC do primeiro e do último
+    (ms) e o fps a usar quando não há intervalo para medir (1 quadro só).
+    Saída: quadros/s. É o fps de t_s = k / fps. Não usar CAP_PROP_FPS no
+    lugar: no video1 ele dá 29,992 em vez de 30000/1001 (ver
+    inspecionar_videos.py), e o t_s do último quadro sairia 17 ms menor que o
+    timestamp real.
+    """
+    duracao_ms = t_ultimo_ms - t_primeiro_ms
+    if n_quadros > 1 and duracao_ms > 0:
+        return (n_quadros - 1) / (duracao_ms / 1000)
+    return fps_reserva
 
 
 def caminho_csv(video: str) -> str:

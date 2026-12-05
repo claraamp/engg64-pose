@@ -17,7 +17,12 @@ from convencoes import (
 
 
 def nova_linha(video: str, k: int, fps: float) -> dict:
-    """Linha de um quadro ainda sem detecção (inválida por padrão)."""
+    """Linha de um quadro ainda sem detecção (inválida por padrão).
+
+    O t_s sai de k / fps. O valor final no CSV usa o fps medido
+    (convencoes.fps_medido); o main.py, que só o conhece depois de ler o
+    vídeo inteiro, passa fps = NaN (t_s fica NaN) e preenche o t_s no fim.
+    """
     linha = {c: np.nan for c in COLUNAS_CSV}
     linha.update(video=video, k=int(k), t_s=k / fps, valido=0)
     return linha
