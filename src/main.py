@@ -67,6 +67,19 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
     for linha in linhas:
         linha["t_s"] = linha["k"] / fps
 
+    # Sem --psi-inicial, a frente sai do sentido do movimento (o robô nunca
+    # anda de ré nos vídeos): soma π aos trechos em que o ψ aponta contra.
+    if psi_inicial is None and linhas:
+        col = {c: np.array([l[c] for l in linhas], dtype=float) for c in ("k", "XW_mm", "YW_mm", "psi_rad")}
+        psi_novo, trechos = pose.orientar_pelo_movimento(col["k"], col["XW_mm"], col["YW_mm"], col["psi_rad"])
+        for linha, p in zip(linhas, psi_novo):
+            if linha["valido"]:
+                linha["psi_rad"] = float(p)
+        for t in trechos:
+            if t["invertido"] is None:
+                print(f"  aviso: k={t['k_inicio']}–{t['k_fim']}: robô quase parado, frente não decidida "
+                      "(use --psi-inicial)")
+
     df = io_csv.salvar(linhas, caminho_csv(video))
     print(f"{video}: {len(df)} quadros, {df['valido'].mean():.1%} válidos, "
           f"{1000 * np.mean(tempos):.1f} ms/quadro -> {caminho_csv(video)}")
@@ -78,6 +91,7 @@ if __name__ == "__main__":
     ap.add_argument("video")
     ap.add_argument("--H", default="data/H.txt", help="matriz 3×3 mundo(mm) -> imagem(px)")
     ap.add_argument("--max-quadros", type=int, default=None)
-    ap.add_argument("--psi-inicial", type=float, default=None, help="frente do robô no 1º quadro (rad)")
+    ap.add_argument("--psi-inicial", type=float, default=None,
+                    help="frente do robô no 1º quadro (rad); sem ele, a frente sai do sentido do movimento")
     a = ap.parse_args()
     processar(a.video, np.loadtxt(a.H), a.max_quadros, a.psi_inicial)

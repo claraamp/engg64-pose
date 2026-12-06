@@ -22,7 +22,7 @@ Daí saem:
 
 O rótulo não usa a segmentação nem nada do pipeline. Assim ele é independente do que vai ser avaliado.
 
-A frente aqui precisa ser a mesma do `psi_inicial` da `pose.resolver_ambiguidade` (Clara). Se o grupo definir a frente ao contrário, o centroide e o θI não mudam, mas o `psi_rad` de todas as linhas muda de π.
+O pipeline usa a mesma frente: sem `--psi-inicial`, o `main.py` chama `pose.orientar_pelo_movimento()`, que escolhe entre ψ e ψ + π pelo sentido em que o robô anda (ele nunca anda de ré nesses vídeos). Assim o ψ do pipeline e o do ground truth são comparáveis direto. Se o grupo um dia definir a frente ao contrário, o centroide e o θI não mudam, e o `psi_rad` de todas as linhas muda de π.
 
 ## Amostra
 
@@ -36,7 +36,9 @@ A frente aqui precisa ser a mesma do `psi_inicial` da `pose.resolver_ambiguidade
 - Os casos difíceis ficam marcados na coluna `origem`, para as métricas poderem separar a amostra sistemática (taxa de acerto representativa) dos casos escolhidos a dedo.
 - O k é o do CSV: o índice que o OpenCV entrega, respeitando a lista de edição do MP4. A ferramenta lê o vídeo em ordem, sem seek, então o k do rótulo é o mesmo do pipeline.
 
-### Tamanho da amostra (decidir antes de rotular)
+### Tamanho da amostra
+
+**Decisão:** rotular primeiro os 34 quadros sistemáticos do padrão (mais os 3 casos difíceis). Se sobrar tempo antes do rascunho do relatório (12/12), ampliar para 103 com `--passo 10 --deslocamento 5`: a ferramenta só pede os quadros novos, e os já rotulados continuam valendo.
 
 Com 34 quadros sistemáticos, "0 seleções incorretas" só garante, com 95% de confiança, que a taxa real fica abaixo de ~9% (regra do três: 3/34). Para um teto mais apertado:
 
@@ -45,7 +47,7 @@ Com 34 quadros sistemáticos, "0 seleções incorretas" só garante, com 95% de 
 | `--passo 30 --deslocamento 15` (padrão) | 34 | ~9% | ~10 min |
 | `--passo 10 --deslocamento 5` | 103 (67 + 36) | ~3% | ~30 min |
 
-As duas amostras ficam fora dos quadros usados no ajuste (k termina em 5). Escolham uma e usem a mesma nos dois vídeos e em todas as execuções: os flags precisam ir em toda chamada, inclusive no `--revisar`. Com passo 10, os 34 quadros do padrão também entram (15, 45, … terminam em 5), então dá para começar pelo padrão e ampliar depois sem perder nada.
+As duas amostras ficam fora dos quadros usados no ajuste (k termina em 5). Com passo 10, os 34 quadros do padrão também entram (15, 45, … terminam em 5), por isso dá para ampliar depois sem perder nada. Ao ampliar, passe `--passo 10 --deslocamento 5` em todas as chamadas (rotular, `--listar`); o `--revisar` confere o que estiver no CSV, seja qual for a amostra.
 
 ## Formato (`data/ground_truth/<video>_gt.csv`)
 
@@ -118,11 +120,9 @@ Mesmo sem suspeitas, vale passar o olho na folha: a seta deve apontar para a bar
 ## Precisão e limitações
 
 - **A ferramenta não introduz erro:** cliques simulados nas pontas de um marcador conhecido voltaram com erro de 10⁻¹³ px nos 37 quadros. O erro do ground truth é o da mão de quem clica. A ~1 px do vídeo por clique, o centroide fica a ~1 px (~1 mm) e o ângulo a ~0,5° (eixo de ~130 px). Isso fica bem abaixo da tolerância de 20 px do `selecoes_incorretas`.
-- **O (XW, YW) não é a posição do robô no piso.** O enunciado manda usar a H_L do plano do piso (Z = 0), mas o marcador está em cima do robô, a uma altura z. Um ponto a uma altura z, levado ao mundo pela homografia do piso, sai afastado do ponto sob a câmera por um fator h / (h − z). O erro é r · z / (h − z), onde r é a distância horizontal até o ponto sob a câmera e h = 2400 mm. Exemplo: com z = 300 mm, o erro é de ~140 mm a 1 m do centro. Não medimos z. O erro é praticamente o mesmo no pipeline e no ground truth, porque os dois levam quase o mesmo ponto da imagem pela mesma H_L. Então a diferença entre eles continua medindo o erro do pipeline, só ampliada pelo fator h / (h − z) (~14% com z = 300 mm). Mas nenhum dos dois mede a posição absoluta do robô no piso, e isso precisa ser dito no relatório. Medindo z, dá para corrigir os dois, multiplicando o vetor a partir do ponto sob a câmera por (h − z) / h.
+- **O (XW, YW) não é a posição do robô no piso.** O enunciado manda usar a H_L do plano do piso (Z = 0), mas o marcador está em cima do robô, a uma altura z. Um ponto a uma altura z, levado ao mundo pela homografia do piso, sai afastado do ponto sob a câmera por um fator h / (h − z). O erro é r · z / (h − z), onde r é a distância horizontal até o ponto sob a câmera e h = 2400 mm. Exemplo: com z = 300 mm, o erro é de ~140 mm a 1 m do centro. O robô é um Clearpath Jackal, com 250 mm de altura segundo o fabricante (508 × 430 × 250 mm), e o marcador é uma caixa sobre a tampa: z ≈ 250 mm mais a altura da caixa, que não medimos (com uma régua no laboratório, é um minuto). O erro é praticamente o mesmo no pipeline e no ground truth, porque os dois levam quase o mesmo ponto da imagem pela mesma H_L. Então a diferença entre eles continua medindo o erro do pipeline, só ampliada pelo fator h / (h − z) (~14% com z = 300 mm). Mas nenhum dos dois mede a posição absoluta do robô no piso, e isso precisa ser dito no relatório. Medindo z, dá para corrigir os dois, multiplicando o vetor a partir do ponto sob a câmera por (h − z) / h.
 
 ## Pendências
 
-- `avaliacao.selecoes_incorretas(df, ground_truth)`: comparar o `uc_px`/`vc_px` do CSV com o do ground truth nos k em comum (card "Scripts de métricas e gráficos"). Para o θI, comparar a diferença módulo π.
-- Combinar com a Clara que a frente usada aqui é a mesma do `psi_inicial`.
-- Decidir o tamanho da amostra (tabela acima) antes de rotular.
-- Medir a altura do marcador sobre o piso, se o grupo quiser corrigir a paralaxe.
+- Rotular os dois vídeos e subir `data/ground_truth/video1_gt.csv` e `video2_gt.csv`.
+- Depois: `avaliacao.selecoes_incorretas(df, ground_truth)`, comparando o `uc_px`/`vc_px` do CSV com o do ground truth nos k em comum (card "Scripts de métricas e gráficos"). Para o θI, comparar a diferença módulo π.
