@@ -40,7 +40,7 @@ A referência vem da própria diferença com um limiar baixo, então favorece um
 | cruz | 41 / 46 / 68 / 81 / 91 | −1 | 141 |
 | fundo | −27 / −21 / −2 / 14 / 93 | 38 | 17 |
 
-A cruz começa em 40 por construção (a região é definida por r − max(g, b) > 40). O máximo do fundo (93) vem de pontos isolados.
+A cruz começa em 40 por construção (a região é definida por r − max(g, b) > 40). O máximo do fundo (93) vem do LED vermelho do robô (video1, k = 250, componente de 28 px a 264 px do marcador): na amostra, todo pixel de fundo acima de 70 fica a 183–285 px do marcador, na região do robô.
 
 - Em r − max(g, b), o marcador e a cruz quase não se sobrepõem: o p5 do marcador (99) fica acima do máximo da cruz (91).
 - Em H, os dois ficam em torno de 0: o matiz não separa a cruz.
@@ -69,14 +69,14 @@ A margem é pequena: o p1 do interior do marcador (88) e o máximo da cruz (91) 
 
 ## Conferência em todos os quadros
 
-A amostra acima é de 1 quadro a cada 10. Com a `segmentar()` em todos os 1035 quadros dos dois vídeos, a 0,5:
+A amostra acima é de 1 quadro a cada 10. Com a `segmentar()` em todos os 1035 quadros dos dois vídeos, a 0,5 (`python src/comparar_segmentacao.py --conferir`, saída em `results/segmentacao/conferencia.csv`):
 
 | Vídeo | Quadros | Marcador é o maior componente | Área do marcador (px) | ρ mínimo | Pixels da cruz por quadro: máx | Espúrios ≥ 20 px |
 |---|---|---|---|---|---|---|
 | video1 | 675 | em todos | 2177 a 2496 | 1,82 | 5 | 62 quadros (LED do robô) |
 | video2 | 360 | em todos | 2266 a 2410 | 1,91 | 0 | nenhum |
 
-ρ é a razão entre os eixos da elipse equivalente. O limiar 85 vale no vídeo inteiro, não só na amostra.
+ρ é a razão entre os eixos da elipse equivalente; os pixels da cruz são os da máscara na janela da cruz, longe do marcador. O limiar 85 vale no vídeo inteiro, não só na amostra.
 
 O único espúrio de 20 px ou mais é o LED vermelho no painel amarelo do robô: aparece em 62 quadros do video1 (k = 195 a 494), com 20 a 33 px (~6 × 6 px), sempre a 221–286 px do marcador, andando junto com o robô. No video2 não há espúrio de 20 px ou mais.
 
@@ -114,6 +114,7 @@ Exemplos em `results/segmentacao/exemplos/` (contorno verde: `diferenca`; azul: 
 ```bash
 python src/comparar_segmentacao.py                     # todos os vídeos de data/, 1 quadro a cada 10
 python src/comparar_segmentacao.py data/video2.MP4 --passo 5
+python src/comparar_segmentacao.py --conferir          # conferência em todos os quadros
 ```
 
 Os percentis da tabela dos histogramas vêm dos valores que o script junta para a figura (o fundo é amostrado em 2% dos pixels de cada quadro).

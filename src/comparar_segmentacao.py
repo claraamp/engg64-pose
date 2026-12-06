@@ -9,6 +9,7 @@ de onde sai o LIMIAR_VERMELHO.
 Uso:
     python src/comparar_segmentacao.py                    # todos os vídeos de data/
     python src/comparar_segmentacao.py data/video2.MP4 --passo 5
+    python src/comparar_segmentacao.py --conferir         # só a conferência, em todos os quadros
 
 Saídas em results/segmentacao/:
     histogramas.png   r − max(g, b), H e S no marcador, na cruz do piso e no fundo
@@ -16,6 +17,7 @@ Saídas em results/segmentacao/:
     limiar.csv        os mesmos números da figura
     comparacao.csv    uma linha por quadro e método
     exemplos/         quadros com o contorno de cada método
+    conferencia.csv   com --conferir: a máscara da segmentar() quadro a quadro
 
 Não há gabarito manual. As regiões de referência são automáticas:
     - marcador: componente de r − max(g, b) > LIMIAR_REF_BAIXO que contém o
@@ -270,6 +272,88 @@ def tabela_limiar(v: pd.DataFrame) -> str:
     return "\n".join(linhas)
 
 
+COLUNAS_CONFERENCIA = [
+    "video", "k",
+    "maior_e_marcador",     # bool  o maior componente da máscara toca o marcador de referência
+    "area_marcador_px",     # int   área do maior componente
+    "rho",                  # float razão entre os eixos da elipse equivalente do maior componente
+    "cruz_px",              # int   pixels da máscara na janela da cruz, longe do marcador
+    "n_espurios",           # int   como em medir_mascara()
+    "maior_espurio_px",     # int
+]
+
+
+def _rho(componente: np.ndarray) -> float:
+    """Razão entre os eixos da elipse com os mesmos momentos de 2ª ordem."""
+    m = cv2.moments(componente, binaryImage=True)
+    mu20, mu02, mu11 = m["mu20"], m["mu02"], m["mu11"]
+    raiz = np.hypot(mu20 - mu02, 2 * mu11)
+    return float(np.sqrt((mu20 + mu02 + raiz) / (mu20 + mu02 - raiz)))
+
+
+def conferir_quadro(quadro: np.ndarray) -> dict | None:
+    """Máscara da segmentar() (método padrão) num quadro reduzido: se o maior
+    componente é o marcador, quanto sobra da cruz e quantos espúrios aparecem.
+    None se não houver marcador de referência ou a máscara estiver vazia."""
+    ref = regioes_referencia(quadro)
+    if ref is None:
+        return None
+    mascara = segmentacao.segmentar(quadro)
+    n, rotulos, stats, _ = cv2.connectedComponentsWithStats(mascara)
+    if n < 2:
+        return None
+    i = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    maior = rotulos == i
+    perto = cv2.dilate(ref["marcador_inteiro"].astype(np.uint8), _quadrado(RAIO_LONGE)) > 0
+    janela = np.zeros(mascara.shape, bool)
+    u0, v0, u1, v1 = (round(c * ESCALA) for c in JANELA_CRUZ)
+    janela[v0:v1, u0:u1] = True
+    medida = medir_mascara(mascara, ref)
+    return {
+        "maior_e_marcador": bool((maior & ref["marcador_inteiro"]).any()),
+        "area_marcador_px": int(stats[i, cv2.CC_STAT_AREA]),
+        "rho": _rho(maior.astype(np.uint8)),
+        "cruz_px": int(((mascara > 0) & janela & ~perto).sum()),
+        "n_espurios": medida["n_espurios"],
+        "maior_espurio_px": medida["maior_espurio_px"],
+    }
+
+
+def conferir_video(caminho: str, passo: int = 1) -> pd.DataFrame:
+    """conferir_quadro() a cada `passo` quadros (padrão: todos)."""
+    video = nome_video(caminho)
+    linhas = []
+    for k, quadro in amostrar(caminho, passo):
+        r = conferir_quadro(quadro)
+        if r is not None:
+            linhas.append({"video": video, "k": k, **r})
+    return pd.DataFrame(linhas, columns=COLUNAS_CONFERENCIA)
+
+
+def tabela_conferencia(df: pd.DataFrame) -> str:
+    linhas = [
+        "| Vídeo | Quadros | Marcador é o maior componente | Área do marcador (px) | ρ mínimo "
+        "| Pixels da cruz por quadro: máx | Quadros com espúrio ≥ 20 px | Maior espúrio (px) |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for video, x in df.groupby("video", sort=False):
+        linhas.append(
+            f"| {video} | {len(x)} | {int(x.maior_e_marcador.sum())} "
+            f"| {x.area_marcador_px.min()} a {x.area_marcador_px.max()} | {x.rho.min():.2f} "
+            f"| {x.cruz_px.max()} | {int((x.n_espurios > 0).sum())} | {x.maior_espurio_px.max()} |")
+    return "\n".join(linhas)
+
+
+def conferir(videos: list[str], passo: int = 1, saida: str = PASTA_SAIDA) -> pd.DataFrame:
+    pasta = os.path.join(saida, "segmentacao")
+    os.makedirs(pasta, exist_ok=True)
+    df = pd.concat([conferir_video(c, passo) for c in videos], ignore_index=True)
+    df.to_csv(os.path.join(pasta, "conferencia.csv"), index=False, float_format="%.4f", encoding="utf-8")
+    print(f"Saída em {pasta}/conferencia.csv ({len(df)} quadros)\n")
+    print(tabela_conferencia(df))
+    return df
+
+
 def main(videos: list[str], passo: int = PASSO_QUADROS, saida: str = PASTA_SAIDA):
     pasta = os.path.join(saida, "segmentacao")
     os.makedirs(pasta, exist_ok=True)
@@ -299,10 +383,16 @@ def main(videos: list[str], passo: int = PASSO_QUADROS, saida: str = PASTA_SAIDA
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("videos", nargs="*", help="vídeos a comparar (padrão: todos de data/)")
-    ap.add_argument("--passo", type=int, default=PASSO_QUADROS, help="um quadro a cada N")
+    ap.add_argument("--passo", type=int,
+                    help=f"um quadro a cada N (padrão: {PASSO_QUADROS}; com --conferir, 1)")
     ap.add_argument("--saida", default=PASTA_SAIDA, help="pasta de saída")
+    ap.add_argument("--conferir", action="store_true",
+                    help="só confere a máscara da segmentar(), em todos os quadros (ou a cada --passo)")
     a = ap.parse_args()
     videos = a.videos or listar_videos()
     if not videos:
         raise SystemExit("Nenhum vídeo encontrado em data/")
-    main(videos, a.passo, a.saida)
+    if a.conferir:
+        conferir(videos, a.passo or 1, a.saida)
+    else:
+        main(videos, a.passo or PASSO_QUADROS, a.saida)

@@ -56,3 +56,27 @@ def test_varrer_limiar():
     v = cs.varrer_limiar(valores, n_quadros=1).set_index("limiar")
     assert v.loc[85, "marcador_retido_pct"] == 100 and v.loc[85, "cruz_incluida_pct"] == 50
     assert v.loc[110, "marcador_retido_pct"] == 50
+
+
+def test_rho():
+    m = np.zeros((200, 200), np.uint8)
+    m[50:70, 50:110] = 1                      # retângulo 60 × 20: ρ = 3
+    assert abs(cs._rho(m) - 3) < 0.01
+    m[:] = 0
+    cv2.circle(m, (100, 100), 40, 1, -1)
+    assert abs(cs._rho(m) - 1) < 0.01
+
+
+def test_conferir_quadro():
+    q = _quadro()
+    r = cs.conferir_quadro(q)
+    assert r["maior_e_marcador"] and r["area_marcador_px"] == 61 * 41
+    assert r["cruz_px"] == 0 and r["n_espurios"] == 0
+
+    # vermelho na janela da cruz e um espúrio de 25 px longe do marcador
+    q[515:518, 960:962] = VERMELHO
+    q[800:805, 1500:1505] = VERMELHO
+    r = cs.conferir_quadro(q)
+    assert r["cruz_px"] == 6 and r["n_espurios"] == 1 and r["maior_espurio_px"] == 25
+
+    assert cs.conferir_quadro(np.full((1080, 1920, 3), 90, np.uint8)) is None
