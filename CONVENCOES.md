@@ -29,6 +29,16 @@ video,k,t_s,valido,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
 - Separador vírgula, ponto decimal, 6 casas, UTF-8, com cabeçalho
 - Sempre gravar com `io_csv.salvar()` e ler com `io_csv.carregar()`: os dois checam o contrato e falham cedo
 
+## Ground truth manual (`data/ground_truth/<video>_gt.csv`)
+
+```
+video,k,origem,visivel,u_frente_px,v_frente_px,u_tras_px,v_tras_px,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
+```
+
+- Mesmas regras do CSV de saída: k do OpenCV com a lista de edição, px de 3840 × 2160, mm e rad, 6 casas, vazio (NaN) quando `visivel` = 0.
+- As pontas são o meio dos lados curtos do marcador; a frente é o lado da barra preta do sensor. O centroide é o ponto médio e o ψ vai de trás para a frente, sem ambiguidade.
+- Amostra: k = 15 + 30n, mais os casos difíceis (coluna `origem`). Ler com `rotular_gt.carregar_gt()`. Protocolo em `docs/ground_truth.md`.
+
 ## Interfaces entre módulos
 
 ```
@@ -41,6 +51,7 @@ pose.pose_imagem(mascara_marcador)               -> (uc, vc, thetaI)   uc, vc j�
 pose.pose_mundo(uc, vc, thetaI, H)               -> (XW, YW, psi)      psi ainda ambíguo
 pose.resolver_ambiguidade(psi, psi_anterior)     -> psi
 overlay.desenhar_overlay(quadro, mascara, elipse, pose, k) -> cópia do quadro com a sobreposição
+rotular_gt.carregar_gt(caminho)                  -> DataFrame do ground truth (COLUNAS_GT)
 ```
 
 ## Git
