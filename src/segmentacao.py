@@ -21,6 +21,30 @@ from convencoes import ALTURA_ORIGINAL, LARGURA_ORIGINAL
 # escalas menores, INTER_AREA também evita pular pixels.
 INTERPOLACAO_REDUCAO = cv2.INTER_AREA
 
+# Segmentação: r − max(g, b) > LIMIAR_VERMELHO. A diferença não depende do
+# brilho Y (docs/escala.md), então reflexo e sombra mexem pouco nela. O que
+# compete com o marcador é a cruz vermelha do piso, mais rosada: em 104
+# quadros dos dois vídeos (1 a cada 10, ESCALA = 0,5), a diferença no interior
+# do marcador tem p5 de 99, e na cruz tem p99 de 81 e máximo de 91.
+# Com 85, o marcador mantém 99,4% do interior e a cruz fica com 0,01% dos
+# pixels; com 80, a cruz ainda põe 3% (componentes de até ~280 px).
+# Otsu não serve: o marcador é ~0,1% do quadro e o limiar sai em ~40, o que
+# traz a cruz inteira. Medição e figuras: src/comparar_segmentacao.py e
+# docs/segmentacao.md.
+LIMIAR_VERMELHO = 85
+
+# Alternativa em HSV (OpenCV: H em 0–179, S e V em 0–255), mantida para a
+# comparação. O matiz não separa a cruz (os dois ficam em H ≈ 0); só S separa,
+# e para tirar a cruz é preciso S ≥ 160, que corta em média 15% do interior
+# do marcador por quadro (mediana 9%, até 52% num quadro). S e V também
+# dependem do brilho, que vem em 3840×2160.
+HSV_H_MAX = 5      # vermelho de 0 a 5 ...
+HSV_H_MIN = 175    # ... e de 175 a 179
+HSV_S_MIN = 160
+HSV_V_MIN = 80
+
+METODO_SEGMENTACAO = "diferenca"
+
 
 def reduzir(quadro_bgr: np.ndarray, escala: float) -> np.ndarray:
     """Etapa 1: redimensiona o quadro 3840×2160 pelo fator `escala`.
@@ -49,9 +73,29 @@ def reduzir(quadro_bgr: np.ndarray, escala: float) -> np.ndarray:
                       interpolation=INTERPOLACAO_REDUCAO)
 
 
-def segmentar(quadro_bgr: np.ndarray) -> np.ndarray:
-    """Etapa 2: máscara binária (uint8, 0/255) dos pixels vermelhos."""
-    raise NotImplementedError  # TODO(Júlia)
+def segmentar(quadro_bgr: np.ndarray, metodo: str = METODO_SEGMENTACAO) -> np.ndarray:
+    """Etapa 2: máscara binária dos pixels vermelhos.
+
+    Entrada: quadro BGR uint8 (já reduzido) e o método, "diferenca"
+    (r − max(g, b) > LIMIAR_VERMELHO, o padrão) ou "hsv" (alternativa, ver
+    HSV_*). Saída: máscara uint8 0/255 do tamanho do quadro.
+    A máscara ainda tem os restos que a limpar() e a selecionar_marcador()
+    tratam (pontos isolados, pedaços da cruz do piso).
+    """
+    if metodo == "diferenca":
+        # fatias do numpy em vez de cv2.split, que copia os canais (~8 ms contra ~5 ms)
+        b, g, r = quadro_bgr[..., 0], quadro_bgr[..., 1], quadro_bgr[..., 2]
+        # cv2.subtract satura em 0: onde g ou b passa de r, a diferença fica 0
+        # em vez de dar a volta no uint8
+        diferenca = cv2.subtract(r, cv2.max(g, b))
+        return cv2.compare(diferenca, LIMIAR_VERMELHO, cv2.CMP_GT)
+    if metodo == "hsv":
+        hsv = cv2.cvtColor(quadro_bgr, cv2.COLOR_BGR2HSV)
+        # o vermelho fica dos dois lados do 0 do matiz (0–179 no OpenCV)
+        baixo = cv2.inRange(hsv, (0, HSV_S_MIN, HSV_V_MIN), (HSV_H_MAX, 255, 255))
+        alto = cv2.inRange(hsv, (HSV_H_MIN, HSV_S_MIN, HSV_V_MIN), (179, 255, 255))
+        return cv2.bitwise_or(baixo, alto)
+    raise ValueError(f"método de segmentação desconhecido: {metodo!r} (use 'diferenca' ou 'hsv')")
 
 
 def limpar(mascara: np.ndarray) -> np.ndarray:

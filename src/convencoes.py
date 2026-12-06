@@ -69,15 +69,17 @@ ALTURA_ORIGINAL = 2160
 # em 1920×1080. Na conversão para RGB, R − G e R − B não dependem de Y, então
 # r − max(g, b) e o matiz H do HSV são constantes em blocos de 2×2, e a máscara
 # de vermelho em 3840×2160 sai nesses blocos. Para um limiar só de cor, reduzir
-# pela metade não perde nada: o centroide e o θI ficam a menos de 0,03 mm e
-# 0,01° dos da resolução original. Com 0,25 o desvio chega a 1 mm e 1,3°.
-# Medição: src/escolher_escala.py.
+# pela metade não perde nada: com a segmentar() (método "diferenca"), o
+# centroide e o θI ficam a no máximo 0,07 mm e 0,03° dos da resolução
+# original; com 0,25 o desvio chega a 1 mm e 1,4°. Medição:
+# src/escolher_escala.py; tabelas em docs/escala.md.
 # O argumento NÃO vale para S e V do HSV, que dependem do brilho: no video1,
-# k = 337, variam dentro de 89% dos blocos 2×2 do marcador (docs/escala.md).
-# Custo (provisório): reduzir + segmentar leva ~13 ms/quadro a 0,5 contra ~7 ms
-# a 0,25, pouco perto da decodificação do quadro 4K (5–28 ms). Esse tempo é do
-# limiar simples do escolher_escala.py, não da segmentar() do pipeline: quando
-# a segmentação estiver pronta, medir de novo o tempo e também o desvio.
+# k = 337, variam dentro de 89% dos blocos 2×2 do marcador. Com a alternativa
+# em HSV o marcador se parte, e a pose a 0,5 chega a se afastar 33 mm da pose
+# em 4K.
+# Custo: reduzir + segmentar leva ~10,5 ms/quadro a 0,5 contra ~6,5 ms a 0,25,
+# pouco perto da decodificação do quadro 4K (5–28 ms). Os tempos dependem da
+# máquina; a diferença entre as escalas é o que conta.
 ESCALA = 0.5
 
 

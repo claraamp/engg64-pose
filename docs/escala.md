@@ -4,9 +4,9 @@ Registro da Etapa 1 (leitura e padronização): por que os quadros são processa
 
 ## Resumo
 
-- A 0,5, a redução não muda a pose: o centroide fica a no máximo 0,03 mm e o θI a 0,01° dos valores na resolução original.
-- O custo é de ~6 ms a mais por quadro em relação a 0,25 (reduzir + segmentar: ~13 ms contra ~7 ms), pouco perto dos 5 a 28 ms para decodificar o quadro 4K.
-- O motivo é o formato do vídeo: a cor vem em 1920 × 1080. Isso vale para limiares só de cor (r − max(g, b), matiz H), não para S e V do HSV.
+- A 0,5, a redução não muda a pose: com a `segmentar()` do pipeline, o centroide fica a no máximo 0,07 mm e o θI a 0,03° dos valores na resolução original.
+- O custo é de ~4 ms a mais por quadro em relação a 0,25 (reduzir + segmentar: ~10,5 ms contra ~6,5 ms), pouco perto dos 5 a 28 ms para decodificar o quadro 4K.
+- O motivo é o formato do vídeo: a cor vem em 1920 × 1080. Isso vale para limiares só de cor (r − max(g, b), matiz H), não para S e V do HSV: com a alternativa em HSV, o marcador se parte, e a pose a 0,5 chega a se afastar 33 mm da pose em 4K.
 
 ## Por que 0,5: a cor já vem em 1920 × 1080
 
@@ -32,9 +32,35 @@ Medição no video1, quadro k = 337 (a amostra do meio, `results/amostras/video1
 
 Em todos os quadros, a máscara r − max(g, b) > 80 em 3840 × 2160 quase não tem blocos 2 × 2 mistos: 0,012% dos blocos no video1 (no máximo 9 por quadro, em 675 quadros) e 0,035% no video2 (no máximo 14 por quadro, em 360 quadros).
 
-## Medição por escala
+## Medição por escala com a segmentar() (05/12)
 
-Saída de `python src/escolher_escala.py` (1 quadro a cada 10). Para cada quadro, o script isola o marcador com o limiar r − max(g, b) > 80 e o maior componente conexo, calcula centroide e θI com `pose.pose_imagem` (momentos, centroide já em 3840 × 2160), leva o centroide para o mundo com a H_L e compara com o resultado em escala 1.
+Saída de `python src/escolher_escala.py` (1 quadro a cada 10), com o marcador como maior componente da máscara de `segmentacao.segmentar()`. Só as linhas de 1, 0,5 e 0,25; o CSV completo sai em `results/escolha_escala_<método>.csv`.
+
+Método `diferenca` (r − max(g, b) > 85, o do pipeline):
+
+| Vídeo | Escala | Reduzir (ms) | Segmentar (ms) | Área do marcador (px) | Desvio do centroide (mm): mediana / p95 / máx | Desvio de θI (°): mediana / p95 / máx |
+|---|---|---|---|---|---|---|
+| video1 | 1 | 0.0 | 101.8 | 9442 | 0.00 / 0.00 / 0.00 | 0.00 / 0.00 / 0.00 |
+| video1 | 0.5 | 1.2 | 9.3 | 2361 | 0.00 / 0.02 / 0.07 | 0.00 / 0.01 / 0.03 |
+| video1 | 0.25 | 3.8 | 2.8 | 588 | 0.27 / 0.69 / 0.97 | 0.21 / 0.57 / 1.36 |
+| video2 | 1 | 0.0 | 93.9 | 9306 | 0.00 / 0.00 / 0.00 | 0.00 / 0.00 / 0.00 |
+| video2 | 0.5 | 1.2 | 9.6 | 2326 | 0.00 / 0.03 / 0.06 | 0.00 / 0.01 / 0.03 |
+| video2 | 0.25 | 3.8 | 2.5 | 579 | 0.22 / 0.54 / 0.75 | 0.28 / 0.66 / 1.24 |
+
+Método `hsv` (alternativa, ver `docs/segmentacao.md`):
+
+| Vídeo | Escala | Segmentar (ms) | Área do marcador (px) | Desvio do centroide (mm): mediana / p95 / máx | Desvio de θI (°): mediana / p95 / máx |
+|---|---|---|---|---|---|
+| video1 | 0.5 | 10.8 | 2128 | 0.26 / 0.82 / 18.25 | 0.24 / 0.78 / 14.18 |
+| video1 | 0.25 | 3.7 | 546 | 0.54 / 3.15 / 16.56 | 0.56 / 4.67 / 16.14 |
+| video2 | 0.5 | 10.6 | 2184 | 0.30 / 1.10 / 33.18 | 0.17 / 0.66 / 43.59 |
+| video2 | 0.25 | 3.5 | 567 | 0.73 / 9.70 / 33.26 | 0.48 / 13.19 / 51.27 |
+
+Com HSV, o limiar S ≥ 160 parte o marcador em pedaços, e o maior pedaço muda com a escala: no video2, k = 100, o maior componente tem 4341 px em 3840 × 2160 (o marcador inteiro tem ~9300) e 590 px a 0,5 (~2360 se estivesse inteiro). É o efeito previsto: S depende do brilho, que vem em 3840 × 2160.
+
+## Primeira medição por escala (limiar simples, 04/12)
+
+Medição que fixou a escala, antes de existir a `segmentar()`: limiar r − max(g, b) > 80 e maior componente. Saída de `python src/escolher_escala.py` (1 quadro a cada 10) na época. Para cada quadro, o script calcula centroide e θI com `pose.pose_imagem` (momentos, centroide já em 3840 × 2160), leva o centroide para o mundo com a H_L e compara com o resultado em escala 1.
 
 **video1** (68 quadros)
 
@@ -58,19 +84,19 @@ Saída de `python src/escolher_escala.py` (1 quadro a cada 10). Para cada quadro
 | 0.125 | 480 × 270 | 10.0 | 1.0 | 146 | 10.0 | 0.58 / 1.52 / 2.09 | 0.37 / 1.36 / 2.12 |
 | 0.1 | 384 × 216 | 10.3 | 0.6 | 93 | 7.9 | 0.82 / 1.87 / 2.40 | 0.97 / 2.37 / 5.05 |
 
-- Os desvios medem só o efeito da redução, não o erro absoluto da pose.
+- Os desvios medem só o efeito da redução, não o erro absoluto da pose. Com a `segmentar()` (limiar 85), o desvio máximo a 0,5 subiu de 0,03 para 0,07 mm, ainda desprezível.
 - Os tempos dependem da máquina (a segmentação em escala 1 levou ~190 ms aqui e ~50 ms em outra máquina do grupo); a comparação entre escalas é o que importa.
 - A redução usa `INTER_AREA`. A 0,25, `INTER_NEAREST` desloca o centroide em ~1,5 mm; a 0,5, `INTER_AREA` e `INTER_LINEAR` dão o mesmo resultado.
 
 ## Como apresentar no relatório
 
-- O argumento é "erro zero por ~6 ms a mais por quadro", não "0,25 perde precisão": a 0,25 o desvio máximo (1 mm e 1,3°) é pequeno e provavelmente fica abaixo do erro do ground truth manual.
+- O argumento é "erro zero por ~4 ms a mais por quadro", não "0,25 perde precisão": a 0,25 o desvio máximo (1 mm e 1,4°) é pequeno e provavelmente fica abaixo do erro do ground truth manual.
 - Explicar por que a máscara sai em blocos 2 × 2 (R − G e R − B não dependem de Y). Isso sustenta a escolha melhor do que só "a cor vem em 1920 × 1080".
 
 ## Limites e pendências
 
-- O argumento vale para limiares só de cor. Se a segmentação usar S ou V do HSV, a 0,5 pode perder detalhe do brilho: medir.
-- Os tempos de segmentar são do limiar simples do script, não da `segmentar()` do pipeline. Quando a segmentação estiver pronta (card "Segmentação v1"), rodar o `escolher_escala.py` com ela e medir de novo o tempo e o desvio.
+- O argumento vale para limiares só de cor. Com S ou V do HSV, a pose a 0,5 chega a se afastar 33 mm da pose em 4K (medido em 05/12, acima); por isso o pipeline usa r − max(g, b).
+- Se o limiar ou o método da `segmentar()` mudar, rodar o `escolher_escala.py` de novo.
 - `reduzir(q, 1)` devolve o próprio quadro, não uma cópia: não desenhar sobre ele.
 
 ## Como reproduzir
@@ -78,6 +104,7 @@ Saída de `python src/escolher_escala.py` (1 quadro a cada 10). Para cada quadro
 ```bash
 python src/escolher_escala.py                 # todos os vídeos de data/, 1 quadro a cada 10
 python src/escolher_escala.py data/video1.MP4 --passo 5
+python src/escolher_escala.py --metodo hsv     # com a alternativa em HSV
 ```
 
-A tabela dos blocos 2 × 2 foi uma medição à parte: ler o quadro k = 337 do video1 com o OpenCV, calcular r − max(g, b) e o HSV (`cv2.cvtColor`) em 3840 × 2160 e, para cada bloco 2 × 2, o máximo menos o mínimo de cada grandeza; o marcador é a máscara do `escolher_escala.mascara_marcador`. A contagem de blocos mistos usa a mesma máscara em todos os quadros.
+A tabela dos blocos 2 × 2 foi uma medição à parte: ler o quadro k = 337 do video1 com o OpenCV, calcular r − max(g, b) e o HSV (`cv2.cvtColor`) em 3840 × 2160 e, para cada bloco 2 × 2, o máximo menos o mínimo de cada grandeza; o marcador é o maior componente de r − max(g, b) > 80. A contagem de blocos mistos usa a mesma máscara em todos os quadros.

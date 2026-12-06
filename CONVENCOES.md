@@ -33,7 +33,7 @@ video,k,t_s,valido,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
 
 ```
 segmentacao.reduzir(quadro_bgr, escala)          -> quadro reduzido
-segmentacao.segmentar(quadro)                    -> máscara uint8 0/255
+segmentacao.segmentar(quadro, metodo="diferenca") -> máscara uint8 0/255
 segmentacao.limpar(mascara)                      -> máscara limpa
 segmentacao.selecionar_marcador(mascara, estado) -> (máscara do marcador | None, estado)
 pose.elipse_equivalente(mascara_marcador)        -> ElipseEquivalente  m00, u, v, μ20, μ02, μ11, a, b, θ, ρ (coords. da máscara)
