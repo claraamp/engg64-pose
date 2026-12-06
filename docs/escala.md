@@ -6,7 +6,7 @@ Registro da Etapa 1 (leitura e padronização): por que os quadros são processa
 
 - A 0,5, a redução não muda a pose: com a `segmentar()` do pipeline, o centroide fica a no máximo 0,07 mm e o θI a 0,03° dos valores na resolução original.
 - O custo é de ~4 ms a mais por quadro em relação a 0,25 (reduzir + segmentar: ~10,5 ms contra ~6,5 ms), pouco perto dos 5 a 28 ms para decodificar o quadro 4K.
-- O motivo é o formato do vídeo: a cor vem em 1920 × 1080. Isso vale para limiares só de cor (r − max(g, b), matiz H), não para S e V do HSV: com a alternativa em HSV, o desvio a 0,5 chega a 33 mm.
+- O motivo é o formato do vídeo: a cor vem em 1920 × 1080. Isso vale para limiares só de cor (r − max(g, b), matiz H), não para S e V do HSV: com a alternativa em HSV, o marcador se parte, e a pose a 0,5 chega a se afastar 33 mm da pose em 4K.
 
 ## Por que 0,5: a cor já vem em 1920 × 1080
 
@@ -95,7 +95,7 @@ Medição que fixou a escala, antes de existir a `segmentar()`: limiar r − max
 
 ## Limites e pendências
 
-- O argumento vale para limiares só de cor. Com S ou V do HSV, a 0,5 o desvio já chega a 33 mm (medido em 05/12, acima); por isso o pipeline usa r − max(g, b).
+- O argumento vale para limiares só de cor. Com S ou V do HSV, a pose a 0,5 chega a se afastar 33 mm da pose em 4K (medido em 05/12, acima); por isso o pipeline usa r − max(g, b).
 - Se o limiar ou o método da `segmentar()` mudar, rodar o `escolher_escala.py` de novo.
 - `reduzir(q, 1)` devolve o próprio quadro, não uma cópia: não desenhar sobre ele.
 

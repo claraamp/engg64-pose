@@ -8,7 +8,8 @@ Registro da Etapa 2 (segmentação): qual regra separa o marcador vermelho do re
 - Com 85, o marcador mantém 99,4% do interior (mínimo de 97,4% num quadro) e a cruz do piso fica com 0,01% dos pixels.
 - O concorrente do marcador é a cruz vermelha do piso, mais rosada. O matiz não separa os dois (H ≈ 0 nos dois); r − max(g, b) separa.
 - O método de Otsu não serve: o marcador ocupa ~0,1% do quadro, o histograma não tem dois picos e o limiar sai em ~40, o que traz a cruz inteira.
-- O HSV só tira a cruz com S ≥ 160, e aí perde metade do marcador em alguns quadros. Como S depende do brilho, o desvio da pose a 0,5 chega a 33 mm (`docs/escala.md`).
+- O HSV só tira a cruz com S ≥ 160, e aí perde metade do marcador em alguns quadros. Como S depende do brilho, o marcador se parte, e a pose a 0,5 chega a se afastar 33 mm da pose em 4K (`docs/escala.md`).
+- Nos 1035 quadros dos dois vídeos, o marcador é sempre o maior componente da máscara, e da cruz sobram no máximo 5 px por quadro.
 
 ## Regras
 
@@ -62,7 +63,22 @@ A cruz começa em 40 por construção (a região é definida por r − max(g, b)
 | 110 | 77.16 | 0.00 | 0 |
 | 120 | 27.44 | 0.00 | 0 |
 
-85 é o menor limiar em que a cruz praticamente some; o marcador perde 0,6% do interior. Com 80 a cruz ainda põe 3% dos pixels, em componentes de até ~280 px; acima de 90 o marcador começa a perder o interior, que chega a se desfazer em 110–120. Os pixels de fundo que sobram (no máximo 28 por quadro, em pontos isolados) ficam para a `limpar()`.
+85 é o menor limiar em que a cruz praticamente some; o marcador perde 0,6% do interior. Com 80 a cruz ainda põe 3% dos pixels, em componentes de até ~280 px; acima de 90 o marcador começa a perder o interior, que chega a se desfazer em 110–120.
+
+A margem é pequena: o p1 do interior do marcador (88) e o máximo da cruz (91) ficam a poucos níveis do 85. Se a iluminação mudar, parte da cruz pode voltar e parte do marcador pode cair. Por isso a `limpar()` e a `selecionar_marcador()` têm de tratar o resto da cruz, em vez de contar só com o limiar.
+
+## Conferência em todos os quadros
+
+A amostra acima é de 1 quadro a cada 10. Com a `segmentar()` em todos os 1035 quadros dos dois vídeos, a 0,5:
+
+| Vídeo | Quadros | Marcador é o maior componente | Área do marcador (px) | ρ mínimo | Pixels da cruz por quadro: máx | Espúrios ≥ 20 px |
+|---|---|---|---|---|---|---|
+| video1 | 675 | em todos | 2177 a 2496 | 1,82 | 5 | 62 quadros (LED do robô) |
+| video2 | 360 | em todos | 2266 a 2410 | 1,91 | 0 | nenhum |
+
+ρ é a razão entre os eixos da elipse equivalente. O limiar 85 vale no vídeo inteiro, não só na amostra.
+
+O único espúrio de 20 px ou mais é o LED vermelho no painel amarelo do robô: aparece em 62 quadros do video1 (k = 195 a 494), com 20 a 33 px (~6 × 6 px), sempre a 221–286 px do marcador, andando junto com o robô. No video2 não há espúrio de 20 px ou mais.
 
 ## Comparação dos métodos
 
@@ -89,8 +105,8 @@ Exemplos em `results/segmentacao/exemplos/` (contorno verde: `diferenca`; azul: 
 
 ## Pendências para as próximas etapas
 
-- **`limpar()` (morfologia):** pontos isolados de fundo (até 28 px por quadro) e restos da cruz (até 0,22% num quadro do video1).
-- **`selecionar_marcador()`:** quando o robô passa em cima da cruz, os dois podem se tocar na máscara; a seleção precisa de forma, área ou proximidade do quadro anterior.
+- **`limpar()` (morfologia):** restos da cruz (até 5 px por quadro) e o LED do robô. O LED é uma mancha de ~6 × 6 px e pode sobreviver a uma abertura com elemento estruturante pequeno.
+- **`selecionar_marcador()`:** a proximidade ao quadro anterior não rejeita o LED, porque ele anda junto com o marcador; o que separa os dois é a área (≤ 33 px contra ≥ 2177 px) e a forma. Quando o robô passa em cima da cruz, os dois podem se tocar na máscara.
 - **Relatório:** usar `histogramas.png` e `limiar.png` como figuras da segmentação. Explicar por que o Otsu falha e por que o matiz não basta.
 
 ## Como reproduzir

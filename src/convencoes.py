@@ -75,7 +75,8 @@ ALTURA_ORIGINAL = 2160
 # src/escolher_escala.py; tabelas em docs/escala.md.
 # O argumento NÃO vale para S e V do HSV, que dependem do brilho: no video1,
 # k = 337, variam dentro de 89% dos blocos 2×2 do marcador. Com a alternativa
-# em HSV, o desvio a 0,5 já chega a 33 mm (o marcador se parte em pedaços).
+# em HSV o marcador se parte, e a pose a 0,5 chega a se afastar 33 mm da pose
+# em 4K.
 # Custo: reduzir + segmentar leva ~10,5 ms/quadro a 0,5 contra ~6,5 ms a 0,25,
 # pouco perto da decodificação do quadro 4K (5–28 ms). Os tempos dependem da
 # máquina; a diferença entre as escalas é o que conta.

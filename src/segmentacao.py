@@ -35,8 +35,9 @@ LIMIAR_VERMELHO = 85
 
 # Alternativa em HSV (OpenCV: H em 0–179, S e V em 0–255), mantida para a
 # comparação. O matiz não separa a cruz (os dois ficam em H ≈ 0); só S separa,
-# e para tirar a cruz é preciso S ≥ 160, que corta 15% do interior do
-# marcador. S e V também dependem do brilho, que vem em 3840×2160.
+# e para tirar a cruz é preciso S ≥ 160, que corta em média 15% do interior
+# do marcador por quadro (mediana 9%, até 52% num quadro). S e V também
+# dependem do brilho, que vem em 3840×2160.
 HSV_H_MAX = 5      # vermelho de 0 a 5 ...
 HSV_H_MIN = 175    # ... e de 175 a 179
 HSV_S_MIN = 160
