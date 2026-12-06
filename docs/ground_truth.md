@@ -6,8 +6,13 @@ Registro da tarefa "Rotular ground truth manual de uma amostra de quadros dos 2 
 
 Em cada quadro da amostra, as duas pontas do eixo maior do marcador, a caixa vermelha retangular:
 
-1. **Ponta da frente:** o meio do lado curto da caixa voltado para a **frente do robô**, o lado da **barra preta do sensor**. Nos dois vídeos, o robô anda com essa barra na frente: conferido no video1 (k = 100 e 400, indo para a direita e para a esquerda) e no video2 (k = 100). O para-choque com os painéis amarelos e o LED vermelho fica atrás.
+1. **Ponta da frente:** o meio do lado curto da caixa voltado para a **frente do robô**, o lado da **barra preta do sensor**. Nos dois vídeos, o robô anda com essa barra na frente: conferido no video1 (k = 100 e 400, indo para a direita e para a esquerda) e no video2 (k = 100), e medido em todos os quadros (o robô nunca anda de ré; ver "Conferir").
 2. **Ponta de trás:** o meio do lado curto oposto.
+
+Regras para os casos que não são óbvios:
+
+- **Clique na borda de fora do vermelho**, na silhueta inteira, que é o que a máscara do pipeline pega. Perto das bordas da imagem, as laterais da caixa aparecem; elas entram.
+- **Se uma das pontas não aparece**, seja por estar fora do quadro, encoberta ou cortada, aperte **n** (`visivel = 0`). Um centroide estimado a partir de uma ponta inventada não serve de referência.
 
 Daí saem:
 
@@ -31,15 +36,28 @@ A frente aqui precisa ser a mesma do `psi_inicial` da `pose.resolver_ambiguidade
 - Os casos difíceis ficam marcados na coluna `origem`, para as métricas poderem separar a amostra sistemática (taxa de acerto representativa) dos casos escolhidos a dedo.
 - O k é o do CSV: o índice que o OpenCV entrega, respeitando a lista de edição do MP4. A ferramenta lê o vídeo em ordem, sem seek, então o k do rótulo é o mesmo do pipeline.
 
+### Tamanho da amostra (decidir antes de rotular)
+
+Com 34 quadros sistemáticos, "0 seleções incorretas" só garante, com 95% de confiança, que a taxa real fica abaixo de ~9% (regra do três: 3/34). Para um teto mais apertado:
+
+| Amostra | Quadros sistemáticos | Teto com 0 erros (95%) | Tempo de cliques |
+|---|---|---|---|
+| `--passo 30 --deslocamento 15` (padrão) | 34 | ~9% | ~10 min |
+| `--passo 10 --deslocamento 5` | 103 (67 + 36) | ~3% | ~30 min |
+
+As duas amostras ficam fora dos quadros usados no ajuste (k termina em 5). Escolham uma e usem a mesma nos dois vídeos e em todas as execuções: os flags precisam ir em toda chamada, inclusive no `--revisar`. Com passo 10, os 34 quadros do padrão também entram (15, 45, … terminam em 5), então dá para começar pelo padrão e ampliar depois sem perder nada.
+
 ## Formato (`data/ground_truth/<video>_gt.csv`)
 
 ```
-video,k,origem,visivel,u_frente_px,v_frente_px,u_tras_px,v_tras_px,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
+video,n_quadros_video,k,origem,visivel,u_frente_px,v_frente_px,u_tras_px,v_tras_px,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
 ```
 
 - Coordenadas de imagem em px de **3840 × 2160**; mm e rad, como o CSV do pipeline. Mesmo separador, decimais e encoding.
+- `n_quadros_video`: quantos quadros o OpenCV entrega do vídeo rotulado (675 e 360). A ferramenta recusa continuar ou revisar com um vídeo de outro tamanho (outro arquivo, recodificado), porque aí os k não batem.
 - `origem`: `sistematica`, `caso_dificil` ou `extra` (quadro fora da amostra, pedido com `--refazer`).
-- `visivel` = 0 quando o marcador não aparece: as outras colunas ficam vazias (NaN), nunca 0.
+- `visivel` = 0 quando o marcador não aparece inteiro: as outras colunas ficam vazias (NaN), nunca 0.
+- Os cliques são o dado primário; centroide, θI, XW, YW e ψ são calculados a partir deles. A leitura confere que os cliques caem dentro da imagem e que o centroide é o ponto médio (pega edição à mão). Se a H mudar: `--recalcular`.
 - Ler sempre com `rotular_gt.carregar_gt()`, que confere o formato.
 - Os CSVs **vão para o git** (exceção no `.gitignore`): são dados feitos à mão e pequenos.
 
@@ -52,15 +70,29 @@ python src/rotular_gt.py data/video1.MP4
 python src/rotular_gt.py data/video2.MP4
 ```
 
+Primeiro a ferramenta conta os quadros do vídeo (alguns segundos). Depois, para cada quadro:
+
 1. **Visão geral** (quadro inteiro): olhe onde está a barra do sensor e clique perto do marcador.
-2. **Zoom** (3×, sem interpolação: cada pixel do vídeo vira um bloco 3 × 3): clique no meio do lado curto da **frente** e depois no da **trás**. Aparecem uma seta de trás para a frente e o centroide.
+2. **Zoom** (3×, sem interpolação: cada pixel do vídeo vira um bloco 3 × 3): clique na borda de fora do vermelho, no meio do lado curto da **frente** e depois no da **trás**. Aparecem uma seta de trás para a frente e o centroide.
 3. **Enter** ou **Espaço** aceita. **r** refaz os cliques; **Esc** volta à visão geral.
 
-Outras teclas: **n** quando o marcador não está visível (grava `visivel = 0`); **p** pula sem gravar (o quadro aparece de novo na próxima vez); **q**, ou fechar a janela, salva e sai. O CSV é gravado a cada quadro, então dá para parar e continuar: na próxima vez a ferramenta só pede os quadros que faltam.
+Outras teclas: **n** quando o marcador não está inteiro visível (grava `visivel = 0`); **p** pula sem gravar (o quadro aparece de novo na próxima vez); **q**, ou fechar a janela, salva e sai. O título mostra o progresso (ex.: `3/23`). O CSV é gravado a cada quadro, então dá para parar e continuar: na próxima vez a ferramenta só pede os quadros que faltam. No fim, ela lista o que falta.
 
-Se a tela for pequena: `--largura 960` reduz a visão geral (o zoom tem 720 × 748 px).
+**Tamanho da janela:** no Windows, a visão geral e o zoom se ajustam à tela, já com a escala de exibição (125%, 150%): numa tela de 1366 × 768, o zoom passa a 2× e a visão geral a 1120 px. Para escolher à mão: `--largura`, `--zoom` e `--lado-zoom`.
+
+**OneDrive:** a gravação vai para um arquivo temporário e só depois troca o CSV, tentando de novo por alguns segundos se o OneDrive estiver segurando o arquivo. Se mesmo assim não der, a ferramenta para, avisa e deixa o rótulo no `.tmp` ao lado. O CSV anterior nunca fica pela metade.
 
 Para corrigir um quadro: `python src/rotular_gt.py data/video1.MP4 --refazer 345`. Para ver a lista da amostra: `--listar`.
+
+### Primeiro uso: teste rápido
+
+A janela nunca rodou num Windows de verdade, porque os testes automáticos simulam os cliques. Antes da rotulagem completa:
+
+1. Rode no video2, rotule 2 ou 3 quadros e aperte **q**.
+2. Rode de novo: ele deve começar pelo quadro seguinte (o título mostra o progresso).
+3. Rode `--revisar` e abra a folha: as setas devem estar sobre o marcador, apontando para a barra do sensor.
+
+Se algo estiver estranho (janela cortada, clique fora do lugar, tecla sem efeito), apague `data/ground_truth/video2_gt.csv` e avise antes de continuar.
 
 ## Conferir
 
@@ -68,13 +100,29 @@ Para corrigir um quadro: `python src/rotular_gt.py data/video1.MP4 --refazer 345
 python src/rotular_gt.py data/video1.MP4 --revisar
 ```
 
-Gera `results/ground_truth/video1_revisao.png`: um recorte de 400 × 400 px por quadro, com a ponta da frente (verde), a de trás (azul), a seta e o centroide (amarelo). Conferir sobretudo se **a seta aponta para a barra do sensor** em todos os quadros. Um clique trocado inverte o ψ daquele quadro, e o erro não aparece no centroide.
+Gera `results/ground_truth/video1_revisao.png`: um recorte de 400 × 400 px por quadro, com a ponta da frente (verde), a de trás (azul), a seta e o centroide (amarelo). Também lista no terminal os pares de quadros com **suspeita de frente e trás trocadas**, que aparecem na folha com borda vermelha e "CONFERIR".
 
-## Precisão esperada
+Para achar as trocas, a ferramenta usa o que foi medido com o pipeline em todos os quadros dos dois vídeos:
+- em 1 s, o robô gira no máximo 58° (video1) e 32° (video2);
+- ele está sempre andando (330 a 365 mm por segundo);
+- ele nunca anda de ré: a direção do deslocamento fica a menos de 60° do eixo em 97–100% do tempo e nunca a mais de 120°.
 
-A ferramenta não introduz erro: num teste, os cliques simulados nas pontas de um marcador conhecido voltaram com erro de 10⁻¹³ px nos 37 quadros. O erro do ground truth é o da mão de quem clica. A ~1 px do vídeo por clique, o centroide fica a ~1 px (~1 mm) e o ângulo a ~0,5° (eixo de ~130 px). Isso fica bem abaixo da tolerância de 20 px do `selecoes_incorretas`.
+Daí as duas regras:
+- **Salto de ψ:** se o ψ muda mais de 120° entre rótulos vizinhos, um dos dois está trocado.
+- **Sentido do movimento:** se o ψ médio aponta a mais de 90° do deslocamento entre eles, os dois estão trocados (ou o robô andou de ré, o que nesses vídeos não acontece).
+
+Validação numa rotulagem simulada nos vídeos reais: com a frente certa, nenhuma suspeita; com 3 quadros trocados de propósito em cada vídeo, os 6 foram marcados, junto com os vizinhos, porque a regra compara pares; com a frente invertida em tudo, todos os pares foram marcados.
+
+Mesmo sem suspeitas, vale passar o olho na folha: a seta deve apontar para a barra do sensor em todos os quadros.
+
+## Precisão e limitações
+
+- **A ferramenta não introduz erro:** cliques simulados nas pontas de um marcador conhecido voltaram com erro de 10⁻¹³ px nos 37 quadros. O erro do ground truth é o da mão de quem clica. A ~1 px do vídeo por clique, o centroide fica a ~1 px (~1 mm) e o ângulo a ~0,5° (eixo de ~130 px). Isso fica bem abaixo da tolerância de 20 px do `selecoes_incorretas`.
+- **O (XW, YW) não é a posição do robô no piso.** O enunciado manda usar a H_L do plano do piso (Z = 0), mas o marcador está em cima do robô, a uma altura z. Um ponto a uma altura z, levado ao mundo pela homografia do piso, sai afastado do ponto sob a câmera por um fator h / (h − z). O erro é r · z / (h − z), onde r é a distância horizontal até o ponto sob a câmera e h = 2400 mm. Exemplo: com z = 300 mm, o erro é de ~140 mm a 1 m do centro. Não medimos z. O erro é praticamente o mesmo no pipeline e no ground truth, porque os dois levam quase o mesmo ponto da imagem pela mesma H_L. Então a diferença entre eles continua medindo o erro do pipeline, só ampliada pelo fator h / (h − z) (~14% com z = 300 mm). Mas nenhum dos dois mede a posição absoluta do robô no piso, e isso precisa ser dito no relatório. Medindo z, dá para corrigir os dois, multiplicando o vetor a partir do ponto sob a câmera por (h − z) / h.
 
 ## Pendências
 
-- `avaliacao.selecoes_incorretas(df, ground_truth)`: comparar o `uc_px`/`vc_px` do CSV com o do ground truth nos k em comum (card "Scripts de métricas e gráficos").
+- `avaliacao.selecoes_incorretas(df, ground_truth)`: comparar o `uc_px`/`vc_px` do CSV com o do ground truth nos k em comum (card "Scripts de métricas e gráficos"). Para o θI, comparar a diferença módulo π.
 - Combinar com a Clara que a frente usada aqui é a mesma do `psi_inicial`.
+- Decidir o tamanho da amostra (tabela acima) antes de rotular.
+- Medir a altura do marcador sobre o piso, se o grupo quiser corrigir a paralaxe.

@@ -75,9 +75,9 @@ def test_pontas_coincidentes():
 # --- formato ---------------------------------------------------------------------
 
 def _linhas():
-    return [gt.linha_gt("video1", 45, gt.ORIGEM_SISTEMATICA,
+    return [gt.linha_gt("video1", 675, 45, gt.ORIGEM_SISTEMATICA,
                         gt.rotulo_de_pontos((2100, 1000), (1980, 1010), H)),
-            gt.linha_gt("video1", 15, gt.ORIGEM_SISTEMATICA, None)]
+            gt.linha_gt("video1", 675, 15, gt.ORIGEM_SISTEMATICA, None)]
 
 
 def test_salvar_e_carregar(tmp_path):
@@ -152,9 +152,13 @@ class JanelaFalsa:
         self.atual = []
         self.quadros_mostrados = 0
         self.imagens = []
+        self.titulos = []
 
     def mostrar(self, img, deslocamento_y=0):
         self.imagens.append(img.shape)
+
+    def ocioso(self):
+        return True
 
     def eventos(self):
         if not self.atual:
@@ -261,9 +265,152 @@ def test_sair_no_meio_guarda_o_que_foi_feito(tmp_path, video_4k):
 
 def test_folha_de_revisao(tmp_path, video_4k):
     caminho, centros = video_4k
-    linhas = [gt.linha_gt("video9", 1, gt.ORIGEM_SISTEMATICA,
+    linhas = [gt.linha_gt("video9", 4, 1, gt.ORIGEM_SISTEMATICA,
                           gt.rotulo_de_pontos((centros[1][0] + 65, 1000), (centros[1][0] - 65, 1000), H)),
-              gt.linha_gt("video9", 3, gt.ORIGEM_SISTEMATICA, None)]
+              gt.linha_gt("video9", 4, 3, gt.ORIGEM_SISTEMATICA, None)]
     df = gt.salvar_gt(linhas, str(tmp_path / "video9_gt.csv"))
     folha = gt.folha_revisao(caminho, df, colunas=2)
     assert folha.shape == (gt.LADO_REVISAO, 2 * gt.LADO_REVISAO, 3)
+
+
+# --- gravação segura ---------------------------------------------------------------
+
+def test_gravacao_tenta_de_novo_se_o_arquivo_estiver_travado(tmp_path, monkeypatch):
+    caminho = str(tmp_path / "video1_gt.csv")
+    real = os.replace
+    falhas = {"n": 2}
+
+    def replace_travado(a, b):
+        if falhas["n"]:
+            falhas["n"] -= 1
+            raise PermissionError("travado pelo OneDrive")
+        return real(a, b)
+
+    monkeypatch.setattr(gt.os, "replace", replace_travado)
+    monkeypatch.setattr(gt, "ESPERA_GRAVAR_S", 0)
+    monkeypatch.setattr(gt.time, "sleep", lambda s: None)
+    gt.salvar_gt(_linhas(), caminho)
+    assert list(gt.carregar_gt(caminho)["k"]) == [15, 45]
+    assert not any(n.endswith(".tmp") for n in os.listdir(tmp_path))
+
+
+def test_gravacao_travada_nao_estraga_o_arquivo_anterior(tmp_path, monkeypatch):
+    caminho = str(tmp_path / "video1_gt.csv")
+    gt.salvar_gt(_linhas()[:1], caminho)
+    antes = open(caminho, encoding="utf-8").read()
+
+    def sempre_travado(a, b):
+        raise PermissionError("travado")
+
+    monkeypatch.setattr(gt.os, "replace", sempre_travado)
+    monkeypatch.setattr(gt.time, "sleep", lambda s: None)
+    with pytest.raises(PermissionError, match="tmp"):
+        gt.salvar_gt(_linhas(), caminho)
+    assert open(caminho, encoding="utf-8").read() == antes    # o anterior continua inteiro
+
+
+# --- validação, recálculo e vídeo certo -------------------------------------------------
+
+def test_validar_pega_clique_fora_da_imagem_e_centroide_editado():
+    df = pd.DataFrame(_linhas(), columns=gt.COLUNAS_GT)
+    fora = df.copy()
+    fora.loc[0, "u_frente_px"] = 3900.0
+    with pytest.raises(ValueError, match="fora da imagem"):
+        gt.validar_gt(fora)
+    editado = df.copy()
+    editado.loc[0, "uc_px"] += 5
+    with pytest.raises(ValueError, match="ponto médio"):
+        gt.validar_gt(editado)
+    k_fora = df.copy()
+    k_fora.loc[0, "k"] = 675
+    with pytest.raises(ValueError, match="fora do vídeo"):
+        gt.validar_gt(k_fora)
+
+
+def test_recalcular_com_outra_H_mantem_os_cliques():
+    df = pd.DataFrame(_linhas(), columns=gt.COLUNAS_GT)
+    H2 = H.copy()
+    H2[0, 2] += 100                                  # origem do mundo 100 px para a direita
+    novo = gt.recalcular_derivadas(df, H2)
+    gt.validar_gt(novo)
+    assert np.allclose(novo.loc[0, gt.COLUNAS_CLIQUES].astype(float), df.loc[0, gt.COLUNAS_CLIQUES].astype(float))
+    assert not np.isclose(novo.loc[0, "YW_mm"], df.loc[0, "YW_mm"])
+    assert novo.loc[1, gt.COLUNAS_ROTULO].isna().all()
+
+
+def test_ground_truth_de_outro_video_e_recusado(tmp_path, video_4k):
+    caminho, centros = video_4k
+    pasta = str(tmp_path / "gt")
+    gt.salvar_gt([gt.linha_gt("video9", 5, 1, gt.ORIGEM_SISTEMATICA, None)], gt.caminho_gt("video9", pasta))
+    with pytest.raises(ValueError, match="outro arquivo de vídeo"):
+        gt.rotular_video(caminho, H, janela=JanelaFalsa([]), pasta=pasta,
+                         amostra={"passo": 2, "deslocamento": 1, "casos_dificeis": {}})
+
+
+def test_pendentes_inclui_refazer_fora_da_amostra():
+    p = gt.pendentes("video2", 360, feitos={0, 15, 45}, refazer={100})
+    assert (100, gt.ORIGEM_EXTRA) in p
+    assert all(k not in (0, 15, 45) for k, _ in p)
+    assert (359, gt.ORIGEM_DIFICIL) in p
+
+
+# --- tamanho da janela ---------------------------------------------------------------
+
+@pytest.mark.parametrize("tela, esperado", [
+    (None, (1280, 3, 240)),
+    ((1920, 1080), (1280, 3, 240)),       # cabe
+    ((1366, 768), (1120, 2, 240)),        # notebook: zoom cai para 2×
+    ((1024, 600), (821, 2, 231)),         # tela muito pequena: recorte menor
+])
+def test_ajustar_a_tela(tela, esperado):
+    assert gt.ajustar_a_tela(tela) == esperado
+
+
+def test_ajuste_cabe_na_tela():
+    for tela in ((1280, 720), (1366, 768), (1536, 864), (1024, 600)):
+        larg, zoom, lado = gt.ajustar_a_tela(tela)
+        alt_util = tela[1] - gt.MARGEM_TELA[1]
+        assert larg * ALTURA_ORIGINAL / LARGURA_ORIGINAL + gt.ALTURA_FAIXA <= alt_util
+        assert lado * zoom + gt.ALTURA_FAIXA <= alt_util
+        assert zoom >= gt.ZOOM_MIN
+
+
+# --- frente/trás trocadas ---------------------------------------------------------------
+
+def _trajetoria_reta(psi_graus=0.0, n=5):
+    """Robô andando 330 mm por segundo (30 quadros) na direção de ψ."""
+    linhas = []
+    a = np.radians(psi_graus)
+    for i in range(n):
+        X, Y = -600 + 330 * i * np.cos(a), 300 * np.sin(a) + 330 * i * np.sin(a)
+        linhas.append({"k": 15 + 30 * i, "visivel": 1, "XW_mm": X, "YW_mm": Y, "psi_rad": a})
+    return pd.DataFrame(linhas)
+
+
+def test_sem_suspeitas_numa_trajetoria_coerente():
+    assert gt.suspeitas_frente(_trajetoria_reta(30)) == []
+
+
+def test_um_clique_trocado_vira_salto_de_psi():
+    df = _trajetoria_reta(30)
+    df.loc[2, "psi_rad"] = wrap(df.loc[2, "psi_rad"] + np.pi)
+    s = gt.suspeitas_frente(df)
+    assert {(x["k_a"], x["k_b"]) for x in s} == {(45, 75), (75, 105)}
+
+
+def test_frente_invertida_em_tudo_aponta_contra_o_movimento():
+    df = _trajetoria_reta(30)
+    df["psi_rad"] = wrap(df["psi_rad"] + np.pi)
+    s = gt.suspeitas_frente(df)
+    assert len(s) == 4 and all("contra o deslocamento" in x["motivo"] for x in s)
+
+
+def test_parado_nao_gera_suspeita():
+    df = _trajetoria_reta(30)
+    df[["XW_mm", "YW_mm"]] = 0.0
+    df["psi_rad"] = wrap(df["psi_rad"] + np.pi)          # sem deslocamento não dá para julgar
+    assert gt.suspeitas_frente(df) == []
+
+
+def wrap(a):
+    return np.angle(np.exp(1j * np.asarray(a, dtype=float)))

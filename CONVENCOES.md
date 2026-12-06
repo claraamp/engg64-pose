@@ -32,11 +32,12 @@ video,k,t_s,valido,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
 ## Ground truth manual (`data/ground_truth/<video>_gt.csv`)
 
 ```
-video,k,origem,visivel,u_frente_px,v_frente_px,u_tras_px,v_tras_px,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
+video,n_quadros_video,k,origem,visivel,u_frente_px,v_frente_px,u_tras_px,v_tras_px,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
 ```
 
 - Mesmas regras do CSV de saída: k do OpenCV com a lista de edição, px de 3840 × 2160, mm e rad, 6 casas, vazio (NaN) quando `visivel` = 0.
-- As pontas são o meio dos lados curtos do marcador; a frente é o lado da barra preta do sensor. O centroide é o ponto médio e o ψ vai de trás para a frente, sem ambiguidade.
+- `n_quadros_video`: quadros do vídeo rotulado (confere que é o mesmo arquivo; os k dependem disso).
+- As pontas são o meio dos lados curtos do marcador, na borda de fora do vermelho; a frente é o lado da barra preta do sensor. Marcador cortado ou encoberto: `visivel` = 0. O centroide é o ponto médio e o ψ vai de trás para a frente, sem ambiguidade.
 - Amostra: k = 15 + 30n, mais os casos difíceis (coluna `origem`). Ler com `rotular_gt.carregar_gt()`. Protocolo em `docs/ground_truth.md`.
 
 ## Interfaces entre módulos
