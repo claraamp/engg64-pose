@@ -76,7 +76,7 @@ A amostra acima é de 1 quadro a cada 10. Com a `segmentar()` em todos os 1035 q
 | video1 | 675 | em todos | 2177 a 2496 | 1,82 | 5 | 62 quadros (LED do robô) |
 | video2 | 360 | em todos | 2266 a 2410 | 1,91 | 0 | nenhum |
 
-ρ é a razão entre os eixos da elipse equivalente; os pixels da cruz são os da máscara na janela da cruz, longe do marcador. O limiar 85 vale no vídeo inteiro, não só na amostra.
+ρ é a razão entre os eixos da elipse equivalente; os pixels da cruz são os da máscara na janela da cruz, longe do marcador. Nenhum quadro falhou: um quadro sem marcador de referência ou com a máscara vazia entraria no `conferencia.csv` como falha, com o motivo na coluna `falha`. O limiar 85 vale no vídeo inteiro, não só na amostra.
 
 O único espúrio de 20 px ou mais é o LED vermelho no painel amarelo do robô: aparece em 62 quadros do video1 (k = 195 a 494), com 20 a 33 px (~6 × 6 px), sempre a 221–286 px do marcador, andando junto com o robô. No video2 não há espúrio de 20 px ou mais.
 
