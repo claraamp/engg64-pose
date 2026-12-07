@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 import pose
-from convencoes import ALTURA_ORIGINAL, ESCALA, LARGURA_ORIGINAL
+from convencoes import ALTURA_ORIGINAL, LARGURA_ORIGINAL
 
 # Interpolação da redução: INTER_AREA faz a média dos pixels que caem em cada
 # pixel reduzido, o que casa com a convenção de centro de pixel de
@@ -48,11 +48,12 @@ HSV_V_MIN = 80
 
 METODO_SEGMENTACAO = "diferenca"
 
-# Limpeza (limpar): abertura e fechamento com elemento elíptico 3×3 e, depois,
-# remoção dos componentes pequenos. Medido nos 1035 quadros dos dois vídeos
+# Limpeza (limpar): abertura e fechamento com elemento 3×3 em cruz (o
+# MORPH_ELLIPSE 3×3 do OpenCV é o "+" de 5 px) e, depois, remoção dos
+# componentes pequenos. Medido nos 1035 quadros dos dois vídeos
 # (ESCALA = 0,5), depois da segmentar():
-#   - o marcador quase não tem buracos (no máximo 3 px, em 14 de 207 quadros
-#     olhados): o fechamento 3×3 basta;
+#   - o marcador quase não tem buracos (até 5 px, em 66 dos 1035 quadros):
+#     o fechamento 3×3 basta, e depois da limpar() não sobra nenhum;
 #   - o que sobra além do marcador é pequeno: o LED vermelho do robô (até 33
 #     px no video1 e 15 px no video2) e restos da cruz (até 5 px). O marcador
 #     tem no mínimo 2177 px;
@@ -62,8 +63,9 @@ METODO_SEGMENTACAO = "diferenca"
 #     0,21°, e não sobra nada além do marcador em nenhum quadro.
 # Medição: src/avaliar_morfologia.py e docs/morfologia.md.
 TAMANHO_ELEMENTO = 3
-# Área mínima de um componente em 3840×2160; no quadro reduzido vale
-# AREA_MIN_COMPONENTE_ORIGINAL · escala² (500 px a 0,5). Fica 15 vezes acima
+# Área mínima de um componente em 3840×2160; numa máscara reduzida vale
+# AREA_MIN_COMPONENTE_ORIGINAL · escala² (500 px a 0,5), com a escala tirada
+# da largura da máscara. Fica 15 vezes acima
 # do LED e 4 vezes abaixo do menor marcador.
 AREA_MIN_COMPONENTE_ORIGINAL = 2000
 
@@ -120,13 +122,15 @@ def segmentar(quadro_bgr: np.ndarray, metodo: str = METODO_SEGMENTACAO) -> np.nd
     raise ValueError(f"método de segmentação desconhecido: {metodo!r} (use 'diferenca' ou 'hsv')")
 
 
-def limpar(mascara: np.ndarray, escala: float = ESCALA) -> np.ndarray:
+def limpar(mascara: np.ndarray) -> np.ndarray:
     """Etapa 2: limpeza morfológica da máscara da segmentar().
 
-    Entrada: máscara uint8 0/255 no quadro reduzido por `escala`. Saída:
-    máscara uint8 0/255 do mesmo tamanho, depois de abertura e fechamento
-    com elemento elíptico TAMANHO_ELEMENTO × TAMANHO_ELEMENTO e sem os
-    componentes menores que AREA_MIN_COMPONENTE_ORIGINAL · escala² px.
+    Entrada: máscara uint8 0/255 de um quadro 3840×2160 reduzido (ou não).
+    Saída: máscara uint8 0/255 do mesmo tamanho, depois de abertura e
+    fechamento com o elemento TAMANHO_ELEMENTO × TAMANHO_ELEMENTO em cruz e
+    sem os componentes menores que AREA_MIN_COMPONENTE_ORIGINAL · escala² px.
+    A escala vem da largura da máscara (largura / LARGURA_ORIGINAL), então
+    a área mínima não depende de quem chama lembrar a escala.
     Não escolhe o marcador: os componentes grandes que sobrarem (ex.: a cruz)
     ficam para a selecionar_marcador().
     """
@@ -134,6 +138,7 @@ def limpar(mascara: np.ndarray, escala: float = ESCALA) -> np.ndarray:
     limpa = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, elemento)
     limpa = cv2.morphologyEx(limpa, cv2.MORPH_CLOSE, elemento)
     n, rotulos, stats, _ = cv2.connectedComponentsWithStats(limpa, connectivity=8)
+    escala = mascara.shape[1] / LARGURA_ORIGINAL
     area_min = AREA_MIN_COMPONENTE_ORIGINAL * escala ** 2
     # apaga só dentro da caixa de cada componente pequeno: varrer o quadro
     # inteiro para cada um custaria ~9 ms, e quase sempre não há nenhum

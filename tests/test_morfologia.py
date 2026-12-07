@@ -24,7 +24,7 @@ def test_limpar_tira_ponto_e_led_e_mantem_marcador():
     m = _marcador(np.zeros(FORMA, np.uint8))
     m[100, 100] = 255                      # ponto isolado
     m[300:306, 1200:1206] = 255            # "LED" de 6 × 6 px = 36 px
-    limpa = segmentacao.limpar(m, 0.5)
+    limpa = segmentacao.limpar(m)
     _, comps = segmentacao.componentes(limpa)
     assert len(comps) == 1
     assert limpa[100, 100] == 0 and limpa[303, 1203] == 0
@@ -33,23 +33,29 @@ def test_limpar_tira_ponto_e_led_e_mantem_marcador():
 def test_limpar_fecha_buraco_pequeno():
     m = _marcador(np.zeros(FORMA, np.uint8))
     m[500, 800] = 0                        # buraco de 1 px no meio
-    assert segmentacao.limpar(m, 0.5)[500, 800] == 255
+    assert segmentacao.limpar(m)[500, 800] == 255
 
 
 def test_limpar_quase_nao_mexe_na_pose_do_marcador():
     m = _marcador(np.zeros(FORMA, np.uint8))
     antes = pose.elipse_equivalente(m)
-    depois = pose.elipse_equivalente(segmentacao.limpar(m, 0.5))
+    depois = pose.elipse_equivalente(segmentacao.limpar(m))
     assert np.hypot(depois.u - antes.u, depois.v - antes.v) < 0.1
     assert abs(np.degrees(depois.theta - antes.theta)) < 0.2
 
 
-def test_limpar_area_minima_acompanha_a_escala():
+def test_limpar_area_minima_vem_do_tamanho_da_mascara():
     # 300 px: abaixo do mínimo a 0,5 (500 px), acima a 0,25 (125 px)
     m = np.zeros(FORMA, np.uint8)
     m[100:115, 100:120] = 255
-    assert not segmentacao.limpar(m, 0.5).any()
-    assert segmentacao.limpar(m, 0.25).any()
+    assert not segmentacao.limpar(m).any()
+    assert segmentacao.limpar(m[:540, :960]).any()     # máscara de 960 × 540: escala 0,25
+    # 4K: o mínimo é 2000 px; 1500 px saem, 2400 px ficam
+    m = np.zeros((2160, 3840), np.uint8)
+    m[100:130, 100:150] = 255
+    m[500:540, 500:560] = 255
+    limpa = segmentacao.limpar(m)
+    assert not limpa[115, 125] and limpa[520, 530]
 
 
 def test_limpar_mascara_vazia():
@@ -102,5 +108,5 @@ def test_limpar_nao_altera_a_entrada():
     m = _marcador(np.zeros(FORMA, np.uint8))
     m[300:306, 1200:1206] = 255
     copia = m.copy()
-    segmentacao.limpar(m, 0.5)
+    segmentacao.limpar(m)
     assert np.array_equal(m, copia)

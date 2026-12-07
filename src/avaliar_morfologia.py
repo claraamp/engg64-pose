@@ -6,7 +6,9 @@ Para cada quadro, aplica à máscara da segmentar() algumas limpezas (nada,
 aberturas de vários tamanhos e a limpar() do pipeline) e mede:
     - quanto o centroide (mm, via H_L) e o θI (graus) do marcador mudam em
       relação à máscara sem limpeza;
-    - o que sobra além do marcador (componentes e área).
+    - o que sobra além do marcador (componentes e área);
+    - os buracos do marcador (pixels dentro do contorno externo que não estão
+      na máscara).
 Também registra a forma de todos os componentes da máscara sem limpeza
 (área, ρ, solidez, retangularidade, distância ao marcador), que é o que a
 selecionar_marcador() vai usar.
@@ -42,7 +44,7 @@ from inspecionar_videos import PASTA_SAIDA, listar_videos, nome_video  # noqa: E
 
 PASSO_QUADROS = 1  # todos os quadros
 
-# Aberturas comparadas com a limpar(): elemento elíptico de N × N px.
+# Aberturas comparadas com a limpar(): MORPH_ELLIPSE de N × N px (com 3, a cruz "+" de 5 px).
 TAMANHOS_ABERTURA = (3, 5, 7, 9)
 
 # Componentes menores que isto não entram no componentes.csv (pontos de 1–2 px).
@@ -56,6 +58,7 @@ COLUNAS_LIMPEZAS = [
     "area_marcador_px",    # int   área do marcador depois da limpeza
     "n_outros",            # int   componentes além do marcador
     "maior_outro_px",      # int   área do maior deles (0 se não houver)
+    "buracos_px",          # int   pixels dentro do contorno externo do marcador que não estão na máscara
     "ms",                  # float tempo da limpeza (ms)
 ]
 
@@ -75,6 +78,14 @@ def limpezas() -> dict:
     return {"nada": lambda m: m,
             **{f"abertura_{n}": abertura(n) for n in TAMANHOS_ABERTURA},
             "limpar": segmentacao.limpar}
+
+
+def buracos(componente: np.ndarray) -> int:
+    """Pixels dentro do contorno externo do componente (uint8 0/1 ou 0/255) que não estão nele."""
+    contornos, _ = cv2.findContours(componente, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    cheio = np.zeros_like(componente)
+    cv2.drawContours(cheio, contornos, -1, 1, thickness=-1)
+    return int(np.count_nonzero(cheio & (componente == 0)))
 
 
 def _pose_mundo(mascara: np.ndarray, H: np.ndarray):
@@ -107,13 +118,15 @@ def avaliar_quadro(video: str, k: int, quadro: np.ndarray, H: np.ndarray):
         n, rot, stats, _ = cv2.connectedComponentsWithStats(limpa, connectivity=8)
         if n < 2:
             linhas_l.append({"video": video, "k": k, "limpeza": nome, "ms": ms,
-                             "area_marcador_px": 0, "n_outros": 0, "maior_outro_px": 0})
+                             "area_marcador_px": 0, "n_outros": 0, "maior_outro_px": 0,
+                             "buracos_px": 0})
             continue
         # o marcador limpo é o componente que mais cobre o marcador original
         sobre = np.bincount(rot[ref > 0], minlength=n)
         sobre[0] = 0
         j = int(np.argmax(sobre))
-        X, Y, th = _pose_mundo((rot == j).astype(np.uint8) * 255, H)
+        marcador_limpo = (rot == j).astype(np.uint8) * 255
+        X, Y, th = _pose_mundo(marcador_limpo, H)
         dth = np.degrees(abs(th - thr)) % 180
         outros = [int(stats[i, cv2.CC_STAT_AREA]) for i in range(1, n) if i != j]
         linhas_l.append({
@@ -121,7 +134,8 @@ def avaliar_quadro(video: str, k: int, quadro: np.ndarray, H: np.ndarray):
             "desvio_c_mm": float(np.hypot(X - Xr, Y - Yr)),
             "desvio_theta_graus": min(dth, 180 - dth),
             "area_marcador_px": int(stats[j, cv2.CC_STAT_AREA]),
-            "n_outros": len(outros), "maior_outro_px": max(outros, default=0), "ms": ms,
+            "n_outros": len(outros), "maior_outro_px": max(outros, default=0),
+            "buracos_px": buracos(marcador_limpo), "ms": ms,
         })
     return linhas_l, linhas_c
 
@@ -129,15 +143,16 @@ def avaliar_quadro(video: str, k: int, quadro: np.ndarray, H: np.ndarray):
 def tabela_limpezas(df: pd.DataFrame) -> str:
     linhas = [
         "| Limpeza | Quadros | Desvio do centroide (mm): mediana / p95 / máx | Desvio de θI (°): mediana / p95 / máx "
-        "| Quadros com sobra | Maior sobra (px) | Tempo (ms) |",
-        "|---|---|---|---|---|---|---|",
+        "| Quadros com sobra | Maior sobra (px) | Quadros com buraco | Maior buraco (px) | Tempo (ms) |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for nome, x in df.groupby("limpeza", sort=False):
         c, t = x.desvio_c_mm, x.desvio_theta_graus
         linhas.append(
             f"| {nome} | {len(x)} | {c.median():.2f} / {c.quantile(.95):.2f} / {c.max():.2f} "
             f"| {t.median():.2f} / {t.quantile(.95):.2f} / {t.max():.2f} "
-            f"| {int((x.n_outros > 0).sum())} | {x.maior_outro_px.max()} | {x.ms.median():.2f} |")
+            f"| {int((x.n_outros > 0).sum())} | {x.maior_outro_px.max()} "
+            f"| {int((x.buracos_px > 0).sum())} | {x.buracos_px.max()} | {x.ms.median():.2f} |")
     return "\n".join(linhas)
 
 
