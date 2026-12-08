@@ -65,7 +65,7 @@ Com o limiar 85, a cruz não chega à seleção, então a rejeição dela não �
 
 - Com 70, a cruz entra em pedaços menores que 1500 px e cai pela área. Alguns pedaços (um braço só) têm ρ de até 2,09, então o ρ sozinho não bastaria: a área e a retangularidade (no máximo 0,59) os separam.
 - Com 60, a cruz chega inteira (até 1875 px, dentro da faixa de área) e cai pelo ρ: entre os pedaços com área de 1500 px ou mais, o ρ máximo é 1,43, a solidez máxima 0,52 e a retangularidade máxima 0,47. Os três critérios a rejeitariam sozinhos.
-- Em nenhum quadro um pedaço de cruz passou em todos os limites.
+- Nenhum pedaço de cruz passa em mais de um dos quatro limites (área, ρ, solidez, retangularidade), em nenhum limiar: os que têm área na faixa têm ρ ≤ 1,43, e os que têm ρ ≥ 1,6 têm área ≤ 1032 px. A rejeição não depende de um critério só (contagem feita no `cruz.csv`, revisão da Amanda no #13).
 
 ### Tempo
 
