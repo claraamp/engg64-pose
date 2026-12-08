@@ -110,3 +110,11 @@ def test_limpar_nao_altera_a_entrada():
     copia = m.copy()
     segmentacao.limpar(m)
     assert np.array_equal(m, copia)
+
+
+@pytest.mark.parametrize("forma", [(100, 200), (1081, 1920), (1080, 1921)])
+def test_limpar_recusa_mascara_que_nao_e_do_quadro_inteiro(forma):
+    # 200 × 100: escala 0,052 pela largura e 0,046 pela altura, perto o bastante
+    # para passar numa tolerância de 0,01; os outros erram por 1 px
+    with pytest.raises(ValueError, match="quadro inteiro"):
+        segmentacao.limpar(np.zeros(forma, np.uint8))

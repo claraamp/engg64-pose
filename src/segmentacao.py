@@ -130,15 +130,23 @@ def limpar(mascara: np.ndarray) -> np.ndarray:
     fechamento com o elemento TAMANHO_ELEMENTO × TAMANHO_ELEMENTO em cruz e
     sem os componentes menores que AREA_MIN_COMPONENTE_ORIGINAL · escala² px.
     A escala vem da largura da máscara (largura / LARGURA_ORIGINAL), então
-    a área mínima não depende de quem chama lembrar a escala.
+    a área mínima não depende de quem chama lembrar a escala. Por isso a
+    máscara tem de ser a do quadro inteiro: levanta ValueError se ela não for
+    exatamente 16:9 (a reduzir() só dá tamanhos inteiros, então a do quadro
+    inteiro sempre é). Um recorte que por acaso seja 16:9 passa com a área
+    mínima errada: não passe recortes.
     Não escolhe o marcador: os componentes grandes que sobrarem (ex.: a cruz)
     ficam para a selecionar_marcador().
     """
+    altura, largura = mascara.shape[:2]
+    if largura * ALTURA_ORIGINAL != altura * LARGURA_ORIGINAL:
+        raise ValueError(f"limpar() espera a máscara do quadro inteiro (16:9); "
+                         f"recebeu {largura} × {altura} px")
     elemento = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (TAMANHO_ELEMENTO, TAMANHO_ELEMENTO))
     limpa = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, elemento)
     limpa = cv2.morphologyEx(limpa, cv2.MORPH_CLOSE, elemento)
     n, rotulos, stats, _ = cv2.connectedComponentsWithStats(limpa, connectivity=8)
-    escala = mascara.shape[1] / LARGURA_ORIGINAL
+    escala = largura / LARGURA_ORIGINAL
     area_min = AREA_MIN_COMPONENTE_ORIGINAL * escala ** 2
     # apaga só dentro da caixa de cada componente pequeno: varrer o quadro
     # inteiro para cada um custaria ~9 ms, e quase sempre não há nenhum
