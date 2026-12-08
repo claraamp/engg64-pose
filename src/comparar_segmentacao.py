@@ -274,6 +274,7 @@ def tabela_limiar(v: pd.DataFrame) -> str:
 
 COLUNAS_CONFERENCIA = [
     "video", "k",
+    "falha",                # str   "" se mediu; "sem_referencia" (sem núcleo vermelho) ou "mascara_vazia"
     "maior_e_marcador",     # bool  o maior componente da máscara toca o marcador de referência
     "area_marcador_px",     # int   área do maior componente
     "rho",                  # float razão entre os eixos da elipse equivalente do maior componente
@@ -291,17 +292,23 @@ def _rho(componente: np.ndarray) -> float:
     return float(np.sqrt((mu20 + mu02 + raiz) / (mu20 + mu02 - raiz)))
 
 
-def conferir_quadro(quadro: np.ndarray) -> dict | None:
+def _falha(motivo: str) -> dict:
+    return {"falha": motivo, "maior_e_marcador": False, "area_marcador_px": 0, "rho": np.nan,
+            "cruz_px": 0, "n_espurios": 0, "maior_espurio_px": 0}
+
+
+def conferir_quadro(quadro: np.ndarray) -> dict:
     """Máscara da segmentar() (método padrão) num quadro reduzido: se o maior
     componente é o marcador, quanto sobra da cruz e quantos espúrios aparecem.
-    None se não houver marcador de referência ou a máscara estiver vazia."""
+    Sem marcador de referência ou com a máscara vazia, o quadro conta como
+    falha (`falha` diz o motivo), em vez de sumir da tabela."""
     ref = regioes_referencia(quadro)
     if ref is None:
-        return None
+        return _falha("sem_referencia")
     mascara = segmentacao.segmentar(quadro)
     n, rotulos, stats, _ = cv2.connectedComponentsWithStats(mascara)
     if n < 2:
-        return None
+        return _falha("mascara_vazia")
     i = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
     maior = rotulos == i
     perto = cv2.dilate(ref["marcador_inteiro"].astype(np.uint8), _quadrado(RAIO_LONGE)) > 0
@@ -310,6 +317,7 @@ def conferir_quadro(quadro: np.ndarray) -> dict | None:
     janela[v0:v1, u0:u1] = True
     medida = medir_mascara(mascara, ref)
     return {
+        "falha": "",
         "maior_e_marcador": bool((maior & ref["marcador_inteiro"]).any()),
         "area_marcador_px": int(stats[i, cv2.CC_STAT_AREA]),
         "rho": _rho(maior.astype(np.uint8)),
@@ -324,22 +332,21 @@ def conferir_video(caminho: str, passo: int = 1) -> pd.DataFrame:
     video = nome_video(caminho)
     linhas = []
     for k, quadro in amostrar(caminho, passo):
-        r = conferir_quadro(quadro)
-        if r is not None:
-            linhas.append({"video": video, "k": k, **r})
+        linhas.append({"video": video, "k": k, **conferir_quadro(quadro)})
     return pd.DataFrame(linhas, columns=COLUNAS_CONFERENCIA)
 
 
 def tabela_conferencia(df: pd.DataFrame) -> str:
     linhas = [
-        "| Vídeo | Quadros | Marcador é o maior componente | Área do marcador (px) | ρ mínimo "
+        "| Vídeo | Quadros | Falhas | Marcador é o maior componente | Área do marcador (px) | ρ mínimo "
         "| Pixels da cruz por quadro: máx | Quadros com espúrio ≥ 20 px | Maior espúrio (px) |",
-        "|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for video, x in df.groupby("video", sort=False):
+        ok = x[x.falha.fillna("") == ""]
         linhas.append(
-            f"| {video} | {len(x)} | {int(x.maior_e_marcador.sum())} "
-            f"| {x.area_marcador_px.min()} a {x.area_marcador_px.max()} | {x.rho.min():.2f} "
+            f"| {video} | {len(x)} | {len(x) - len(ok)} | {int(x.maior_e_marcador.sum())} "
+            f"| {ok.area_marcador_px.min()} a {ok.area_marcador_px.max()} | {ok.rho.min():.2f} "
             f"| {x.cruz_px.max()} | {int((x.n_espurios > 0).sum())} | {x.maior_espurio_px.max()} |")
     return "\n".join(linhas)
 

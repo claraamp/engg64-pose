@@ -21,8 +21,9 @@ src/
   inspecionar_videos.py  metadados dos vídeos (fps, quadros, resolução) e quadros de amostra
   escolher_escala.py  medição que justifica a ESCALA (desvio da pose e tempo por escala)
   comparar_segmentacao.py  compara as segmentações e justifica o LIMIAR_VERMELHO
+  avaliar_morfologia.py  mede a limpeza morfológica e a forma dos componentes
 tests/             testes das convenções (pytest)
-docs/              registro dos resultados e das escolhas (escala.md, segmentacao.md)
+docs/              registro dos resultados e das escolhas (escala.md, segmentacao.md, morfologia.md)
 notebooks/         notebook para rodar no Colab
 data/              vídeos e H.txt (vídeos fora do git)
 results/           CSVs, .mat, figuras e vídeos gerados (fora do git)

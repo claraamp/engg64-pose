@@ -79,4 +79,16 @@ def test_conferir_quadro():
     r = cs.conferir_quadro(q)
     assert r["cruz_px"] == 6 and r["n_espurios"] == 1 and r["maior_espurio_px"] == 25
 
-    assert cs.conferir_quadro(np.full((1080, 1920, 3), 90, np.uint8)) is None
+    assert r["falha"] == ""
+
+    # sem marcador: o quadro conta como falha em vez de sumir
+    r = cs.conferir_quadro(np.full((1080, 1920, 3), 90, np.uint8))
+    assert r["falha"] == "sem_referencia" and not r["maior_e_marcador"] and r["area_marcador_px"] == 0
+
+
+def test_tabela_conferencia_conta_falhas():
+    import pandas as pd
+    ok = {"video": "v", "k": 0, **cs.conferir_quadro(_quadro())}
+    falha = {"video": "v", "k": 1, **cs._falha("mascara_vazia")}
+    linha = cs.tabela_conferencia(pd.DataFrame([ok, falha], columns=cs.COLUNAS_CONFERENCIA)).splitlines()[2]
+    assert linha.startswith("| v | 2 | 1 | 1 | 2501 a 2501 |")
