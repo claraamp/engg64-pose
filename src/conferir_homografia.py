@@ -20,19 +20,13 @@ import cv2
 import numpy as np
 
 from convencoes import ALTURA_ORIGINAL, ESCALA, LARGURA_ORIGINAL
-from pose import imagem_para_mundo
+from pose import imagem_para_mundo, mundo_para_imagem
 
 # Espaçamento da grade no piso. 500 mm dá ~460 px entre as retas em
 # 3840×2160 (1,08–1,10 mm/px), legível sem poluir o quadro.
 PASSO_MM = 500.0
 # Comprimento das setas dos eixos +XW e +YW.
 EIXO_MM = 500.0
-
-
-def mundo_para_imagem(XW, YW, H: np.ndarray):
-    """Ponto(s) do piso (mm) -> imagem original (px): s[u v 1]ᵀ = H_L[XW YW 1]ᵀ (Eq. 2)."""
-    p = H @ np.vstack([np.atleast_1d(XW), np.atleast_1d(YW), np.ones(np.size(XW))])
-    return p[0] / p[2], p[1] / p[2]
 
 
 def limites_do_piso(H: np.ndarray, passo: float):

@@ -30,7 +30,7 @@ def test_ida_e_volta_pela_H_L():
     H = _H()
     X = np.array([0.0, 800.0, -1100.0, 350.0, -600.0])
     Y = np.array([0.0, -1500.0, 900.0, 1700.0, -250.0])
-    u, v = conferir_homografia.mundo_para_imagem(X, Y, H)
+    u, v = pose.mundo_para_imagem(X, Y, H)
     X2, Y2 = pose.imagem_para_mundo(u, v, H)
     assert np.allclose(X, X2) and np.allclose(Y, Y2)
 
@@ -80,10 +80,12 @@ def test_l_precisa_ser_positivo(l_px):
 
 @pytest.mark.parametrize("video", ["video1", "video2"])
 def test_confere_com_ground_truth(video):
-    # GT da Amanda (PR #9): centroide e ψ vêm dos cliques nas pontas do marcador
+    # GT da Amanda (PR #9): centroide e ψ vêm dos cliques nas pontas do marcador.
+    # É teste de REGRESSÃO: o GT usa a mesma H_L e a mesma imagem_para_mundo(),
+    # e o θI dele sai das mesmas pontas, então XW, YW e ψ batem por construção.
+    # A comparação independente (θI da segmentação × pontas clicadas) está em
+    # "Viés no θI", docs/ground_truth.md.
     caminho = os.path.join(RAIZ, "data", "ground_truth", f"{video}_gt.csv")
-    if not os.path.exists(caminho):
-        pytest.skip("ground truth ainda não está na main (PR #9)")
     gt = pd.read_csv(caminho)
     gt = gt[gt["visivel"] == 1]
     r = np.array([pose.pose_mundo(u, v, th, _H())

@@ -138,6 +138,17 @@ def imagem_para_mundo(u, v, H: np.ndarray):
     return P[0] / P[2], P[1] / P[2]                                           # normalização
 
 
+def mundo_para_imagem(XW, YW, H: np.ndarray):
+    """Ponto(s) do piso -> imagem original, pela H_L (Eq. 2). Inversa de imagem_para_mundo().
+
+    Entrada: XW, YW em mm (escalares ou arrays do mesmo tamanho); H = H_L.
+    Saída: (u, v) em px na resolução ORIGINAL 3840×2160, arrays.
+    """
+    P = np.vstack([np.atleast_1d(XW), np.atleast_1d(YW), np.ones(np.size(XW))])  # [XW YW 1]ᵀ
+    p = H @ P                                                                    # s[u v 1]ᵀ = H_L [XW YW 1]ᵀ
+    return p[0] / p[2], p[1] / p[2]                                              # divide por s
+
+
 def pose_mundo(uc: float, vc: float, thetaI: float, H: np.ndarray, l_px: float = L_PX):
     """Etapa 5: (XW, YW) do centroide e ψ por dois pontos (Eqs. 4–6).
 
@@ -146,6 +157,11 @@ def pose_mundo(uc: float, vc: float, thetaI: float, H: np.ndarray, l_px: float =
     Saída: (XW, YW) em mm e ψ em rad, (−π, π]. O ψ ainda tem a ambiguidade de
     180° (o retângulo define um eixo, não uma direção): ver
     resolver_ambiguidade().
+    Hipótese do plano: (XW, YW) é a posição do MARCADOR levado ao plano do piso
+    (Z = 0) pela H_L, não a do robô no piso. O marcador está a z ≥ 390 mm do
+    piso, então as posições saem ampliadas por h/(h − z) ≥ ~1,19 em torno do
+    ponto sob a câmera; o ψ não muda. Decisão da equipe (#11), ver "Precisão e
+    limitações" em docs/ground_truth.md.
     """
     if not l_px > 0:
         raise ValueError(f"ℓ deve ser > 0 (Eq. 5), veio {l_px}")
