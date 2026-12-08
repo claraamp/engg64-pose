@@ -29,6 +29,8 @@ video,k,t_s,valido,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
 - Separador vírgula, ponto decimal, 6 casas, UTF-8, com cabeçalho
 - Sempre gravar com `io_csv.salvar()` e ler com `io_csv.carregar()`: os dois checam o contrato e falham cedo
 
+Tempo de processamento por quadro (s) fica num arquivo à parte, `results/<video>_tempos.csv`, com as colunas `k,tempo_s` (`avaliacao.salvar_tempos()` / `carregar_tempos()`), para não mexer no CSV de pose.
+
 ## Ground truth manual (`data/ground_truth/<video>_gt.csv`)
 
 ```
@@ -58,6 +60,12 @@ main.frente_orientada(linhas, psi_inicial)       -> trechos           aplica a f
 avaliacao.saltos_psi(df)                         -> DataFrame          saltos |Δψ| > 90° dentro de um trecho (esperado: nenhum)
 avaliacao.erro_psi(df, gt)                       -> dict               erro de ψ vs ground truth: n, mediana, máx, frente trocada
 graficos.psi_continuo_graus(df)                  -> array (graus)      ψ desenrolado por trecho, NaN nos inválidos
+avaliacao.comparar_com_gt(df, gt)                -> DataFrame          por k rotulado: erro_px e situação (correta, incorreta, perdida, falso_positivo, ausente)
+avaliacao.selecoes_incorretas(df, gt)            -> int                centroide a mais de TOL_SELECAO_PX = 20 px do GT
+avaliacao.limite_superior_taxa(n_eventos, n)     -> float              limite superior (95%, Clopper–Pearson) de uma taxa vista na amostra
+avaliacao.tempo_por_quadro(tempos_s)             -> dict               média, mediana, p95, máx (ms) e quadros/s
+avaliacao.resumo(df, gt=None, tempos_s=None)     -> dict               todas as métricas de um vídeo (uma linha da tabela)
+graficos.salvar_figuras(df, pasta, gt=None)      -> [caminhos]         temporais (imagem e mundo), trajetória com setas, validade
 overlay.desenhar_overlay(quadro, mascara, elipse, pose, k) -> cópia do quadro com a sobreposição
 rotular_gt.carregar_gt(caminho)                  -> DataFrame do ground truth (COLUNAS_GT)
 ```
