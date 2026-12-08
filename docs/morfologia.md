@@ -56,6 +56,8 @@ Forma dos componentes da máscara sem limpeza, com pelo menos 10 px (`results/mo
 
 ## Pendências para a seleção do marcador
 
+Resolvidas na seleção (`docs/selecao.md`): limites de forma, borda, preenchimento pelo contorno externo e componentes conexos calculados uma vez só (`limpar_e_listar()`).
+
 - Nos dois vídeos, depois da `limpar()`, o marcador é o único componente. A `selecionar_marcador()` ainda precisa de critérios para quando isso não valer (iluminação diferente, cruz maior na máscara). Os números acima dão os limites:
   - área: 2177 a 2496 px;
   - ρ: ≥ 1,82;
