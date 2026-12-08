@@ -150,11 +150,20 @@ def orientar_pelo_movimento(k, XW, YW, psi, dk: int = DK_MOVIMENTO,
                             lacuna_max: int = LACUNA_MAX_QUADROS):
     """Escolhe a frente do robô pelo sentido em que ele anda.
 
-    A resolver_ambiguidade() deixa o ψ coerente de um quadro para o outro, mas
-    sem `psi_inicial` a frente pode sair invertida. Aqui, em cada trecho de
-    quadros válidos (separados por lacunas de mais de `lacuna_max` quadros),
-    compara o ψ com a direção do deslocamento entre k e k + dk e, se a maioria
-    aponta contra, soma π ao trecho todo.
+    É a "identificação inicial da frente" da etapa 5 do enunciado; a
+    "continuidade temporal" continua com a resolver_ambiguidade(), que deixa o
+    ψ coerente de um quadro para o outro. Sem `psi_inicial`, porém, a frente
+    pode sair invertida no trecho inteiro. Aqui, em cada trecho de quadros
+    válidos (separados por lacunas de mais de `lacuna_max` quadros, depois das
+    quais a continuidade não vale mais), compara o ψ com a direção do
+    deslocamento entre k e k + dk. A decisão é uma votação ponderada pelo
+    ângulo: soma os cossenos de (direção do deslocamento − ψ) e, se a soma der
+    negativa, soma π ao trecho todo. Pares com ψ quase perpendicular ao
+    deslocamento pesam pouco; os alinhados ou opostos pesam mais.
+
+    Nos dois vídeos do projeto o ψ do primeiro quadro já sai com a frente
+    certa, então nenhum trecho é invertido (concordância de 100%): a
+    inversão é exercitada só nos testes sintéticos (tests/test_frente.py).
 
     Entrada: arrays do mesmo tamanho; quadros inválidos com NaN em XW/YW/psi.
     Saída: (psi corrigido, lista com um dict por trecho: k_inicio, k_fim,

@@ -68,7 +68,8 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
         linha["t_s"] = linha["k"] / fps
 
     # Sem --psi-inicial, a frente sai do sentido do movimento (o robô nunca
-    # anda de ré nos vídeos): soma π aos trechos em que o ψ aponta contra.
+    # anda de ré nos vídeos): soma π aos trechos em que o ψ aponta contra
+    # (votação ponderada; ver pose.orientar_pelo_movimento).
     if psi_inicial is None and linhas:
         col = {c: np.array([l[c] for l in linhas], dtype=float) for c in ("k", "XW_mm", "YW_mm", "psi_rad")}
         psi_novo, trechos = pose.orientar_pelo_movimento(col["k"], col["XW_mm"], col["YW_mm"], col["psi_rad"])

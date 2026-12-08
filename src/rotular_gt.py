@@ -61,7 +61,7 @@ PASSO_GT = 30
 DESLOCAMENTO_GT = 15
 
 # Casos difíceis rotulados além da amostra sistemática (coluna origem):
-# video1, k = 0: robô cortado na borda inferior; video2, k = 0 e 359: robô
+# video1, k = 0: robô cortado na borda inferior (o marcador aparece inteiro); video2, k = 0 e 359: robô
 # parado em cima da cruz do piso, com só um pedaço dela visível.
 CASOS_DIFICEIS = {"video1": (0,), "video2": (0, 359)}
 

@@ -24,11 +24,15 @@ O rótulo não usa a segmentação nem nada do pipeline. Assim ele é independen
 
 O pipeline usa a mesma frente: sem `--psi-inicial`, o `main.py` chama `pose.orientar_pelo_movimento()`, que escolhe entre ψ e ψ + π pelo sentido em que o robô anda (ele nunca anda de ré nesses vídeos). Assim o ψ do pipeline e o do ground truth são comparáveis direto. Se o grupo um dia definir a frente ao contrário, o centroide e o θI não mudam, e o `psi_rad` de todas as linhas muda de π.
 
+**Relação com o enunciado.** A etapa 5 pede "identificação inicial da frente + continuidade temporal". A `orientar_pelo_movimento()` faz a identificação da frente, em vez de um valor manual por vídeo. A continuidade continua com a `resolver_ambiguidade()`, que escolhe, quadro a quadro, entre ψ e ψ + π o mais próximo do anterior. A identificação é refeita só no começo de cada trecho, depois de mais de 15 quadros inválidos seguidos (`LACUNA_MAX_QUADROS`), porque aí a continuidade já não garante a frente. A decisão é uma votação ponderada: soma os cossenos de (direção do deslocamento − ψ) no trecho e soma π se a soma der negativa. A revisão dessa escolha, e o caso de trecho com o robô parado (`invertido = None`, hoje só um aviso), fica no card "Resolver ambiguidade de 180° em ψ" (Clara).
+
+**Nos dois vídeos, nenhum trecho foi invertido:** o ψ do primeiro quadro já sai com a frente certa, e a concordância com o movimento é de 100%. A inversão só é exercitada nos testes sintéticos (`tests/test_frente.py`).
+
 ## Amostra
 
 | Vídeo | Sistemática (k = 15, 45, 75, …) | Casos difíceis | Total |
 |---|---|---|---|
-| video1 | 22 (15 a 645) | k = 0: robô cortado na borda inferior | 23 |
+| video1 | 22 (15 a 645) | k = 0: robô cortado na borda inferior, marcador inteiro (`visivel` = 1) | 23 |
 | video2 | 12 (15 a 345) | k = 0 e 359: robô parado em cima da cruz, com só um pedaço dela visível | 14 |
 
 - **1 a cada 30 quadros** (~1 s), como pede o card.
@@ -40,12 +44,12 @@ O pipeline usa a mesma frente: sem `--psi-inicial`, o `main.py` chama `pose.orie
 
 **Decisão:** rotular primeiro os 34 quadros sistemáticos do padrão (mais os 3 casos difíceis). Se sobrar tempo antes do rascunho do relatório (12/12), ampliar para 103 com `--passo 10 --deslocamento 5`: a ferramenta só pede os quadros novos, e os já rotulados continuam valendo.
 
-Com 34 quadros sistemáticos, "0 seleções incorretas" só garante, com 95% de confiança, que a taxa real fica abaixo de ~9% (regra do três: 3/34). Para um teto mais apertado:
+Com 34 quadros sistemáticos, "0 seleções incorretas" só garante, com 95% de confiança, que a taxa real fica abaixo de 8,4%. O teto exato é 1 − 0,05^(1/n), com n o nº de quadros; a regra do três, 3/n, dá ~9%. Para um teto mais apertado:
 
 | Amostra | Quadros sistemáticos | Teto com 0 erros (95%) | Tempo de cliques |
 |---|---|---|---|
-| `--passo 30 --deslocamento 15` (padrão) | 34 | ~9% | ~10 min |
-| `--passo 10 --deslocamento 5` | 103 (67 + 36) | ~3% | ~30 min |
+| `--passo 30 --deslocamento 15` (padrão) | 34 | 8,4% | ~10 min |
+| `--passo 10 --deslocamento 5` | 103 (67 + 36) | 2,9% | ~30 min |
 
 As duas amostras ficam fora dos quadros usados no ajuste (k termina em 5). Com passo 10, os 34 quadros do padrão também entram (15, 45, … terminam em 5), por isso dá para ampliar depois sem perder nada. Ao ampliar, passe `--passo 10 --deslocamento 5` em todas as chamadas (rotular, `--listar`); o `--revisar` confere o que estiver no CSV, seja qual for a amostra.
 
@@ -121,6 +125,16 @@ Mesmo sem suspeitas, vale passar o olho na folha: a seta deve apontar para a bar
 
 - **A ferramenta não introduz erro:** cliques simulados nas pontas de um marcador conhecido voltaram com erro de 10⁻¹³ px nos 37 quadros. O erro do ground truth é o da mão de quem clica. A ~1 px do vídeo por clique, o centroide fica a ~1 px (~1 mm) e o ângulo a ~0,5° (eixo de ~130 px). Isso fica bem abaixo da tolerância de 20 px do `selecoes_incorretas`.
 - **O (XW, YW) não é a posição do robô no piso.** O enunciado manda usar a H_L do plano do piso (Z = 0), mas o marcador está em cima do robô, a uma altura z. Um ponto a uma altura z, levado ao mundo pela homografia do piso, sai afastado do ponto sob a câmera por um fator h / (h − z). O erro é r · z / (h − z), onde r é a distância horizontal até o ponto sob a câmera e h = 2400 mm. Exemplo: com z = 300 mm, o erro é de ~140 mm a 1 m do centro. O robô é um Clearpath Jackal, com 250 mm de altura segundo o fabricante (508 × 430 × 250 mm), e o marcador é uma caixa sobre a tampa: z ≈ 250 mm mais a altura da caixa, que não medimos (com uma régua no laboratório, é um minuto). O erro é praticamente o mesmo no pipeline e no ground truth, porque os dois levam quase o mesmo ponto da imagem pela mesma H_L. Então a diferença entre eles continua medindo o erro do pipeline, só ampliada pelo fator h / (h − z) (~14% com z = 300 mm). Mas nenhum dos dois mede a posição absoluta do robô no piso, e isso precisa ser dito no relatório. Medindo z, dá para corrigir os dois, multiplicando o vetor a partir do ponto sob a câmera por (h − z) / h.
+
+### Viés no θI (revisão da Júlia no #9)
+
+Comparando o θI do pipeline com o do ground truth nos 37 quadros, o pipeline fica quase sempre do mesmo lado: em média −1,18° (desvio-padrão 1,61°). Por vídeo: −1,53° no video1 (abaixo em 20 de 23 quadros) e −0,60° no video2 (11 de 14). Erro de clique aleatório se espalharia para os dois lados. A investigação, com o pipeline em 3840 × 2160, a `limpar()` e o maior componente:
+
+- **Não é a elipse.** O retângulo mínimo da mesma silhueta (`cv2.minAreaRect`) tem quase o mesmo viés (−1,25° no video1). Entre elipse e retângulo, a diferença é de só ~0,3°.
+- **Os dois cliques se deslocam por igual, para lados opostos.** Em relação ao eixo da silhueta, o clique da frente cai, em média, 1,1 px à direita (olhando de trás para a frente) e o de trás 1,1 px à esquerda. Isso é um giro de ~1° do eixo clicado, sempre no mesmo sentido em relação ao robô. A correlação com a posição na imagem é fraca (|r| ≤ 0,4), o que não favorece perspectiva. Ao longo do eixo, os cliques caem ~1,8 px além das pontas da silhueta, nas duas pontas por igual: isso alonga o eixo e não mexe no centroide.
+- **A silhueta não é um retângulo.** O lado curto da frente fica inclinado +2,1° em média em relação à perpendicular do eixo (o de trás, −0,1°), e os lados longos fazem −0,6° entre si. Nos recortes ampliados, a ponta da frente da caixa é irregular, com fios encostando nos cantos. Com um contorno assim, "o eixo da silhueta" (elipse ou retângulo) e "o eixo que liga o meio dos lados curtos" (o que se clica) são definições diferentes de orientação, e diferem em ~1°.
+
+**Consequência para as métricas:** o centroide não é afetado, porque os deslocamentos se cancelam (1,7 px em mediana). Para o θI, reportar o erro separado em **viés** (média com sinal, ~−1,2°) e **dispersão** (desvio-padrão ~1,6°; |erro − viés| ≤ 4,0°), e tratar ~1° como a incerteza da própria definição de orientação de um marcador que não é um retângulo perfeito. O ψ herda o mesmo viés com o sinal trocado (ψ ≈ −90° − θI): pipeline − ground truth dá +1,18° em média, com desvio-padrão de 1,62°. Não vale "corrigir" um dos dois: nenhum é o verdadeiro.
 
 ## Pendências
 
