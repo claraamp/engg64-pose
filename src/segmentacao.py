@@ -69,6 +69,24 @@ TAMANHO_ELEMENTO = 3
 # do LED e 4 vezes abaixo do menor marcador.
 AREA_MIN_COMPONENTE_ORIGINAL = 2000
 
+# Seleção do marcador (selecionar_marcador): limites de forma para aceitar um
+# componente como marcador. Medido nos 1035 quadros dos dois vídeos, a 0,5,
+# o marcador tem área de 2177 a 2496 px, ρ ≥ 1,82, solidez ≥ 0,93 e
+# retangularidade ≥ 0,88, e nunca toca a borda (docs/morfologia.md). A cruz
+# do piso tem ρ de 1,07 (inteira) a ≈ 1,38 (pela metade) e retangularidade
+# abaixo de 0,6. Os limites ficam com folga em relação ao marcador; o
+# teste de estresse com limiares mais baixos, em que a cruz entra na
+# máscara, está em src/avaliar_selecao.py e docs/selecao.md.
+# Áreas em 3840×2160; numa máscara reduzida valem · escala² (1500 e 3500 px a 0,5).
+AREA_MIN_MARCADOR_ORIGINAL = 6000
+AREA_MAX_MARCADOR_ORIGINAL = 14000
+RHO_MIN_MARCADOR = 1.6               # entre a cruz pela metade (≈ 1,38) e o marcador (≥ 1,82)
+SOLIDEZ_MIN_MARCADOR = 0.85
+RETANGULARIDADE_MIN_MARCADOR = 0.75
+
+# Motivos de rejeição que a selecionar_marcador() deixa no estado (vazio = válido).
+MOTIVOS_REJEICAO = ("sem_componente", "borda", "area", "rho", "solidez", "retangularidade")
+
 
 def reduzir(quadro_bgr: np.ndarray, escala: float) -> np.ndarray:
     """Etapa 1: redimensiona o quadro 3840×2160 pelo fator `escala`.
@@ -122,6 +140,38 @@ def segmentar(quadro_bgr: np.ndarray, metodo: str = METODO_SEGMENTACAO) -> np.nd
     raise ValueError(f"método de segmentação desconhecido: {metodo!r} (use 'diferenca' ou 'hsv')")
 
 
+def _escala_da_mascara(mascara: np.ndarray, funcao: str) -> float:
+    """Escala da máscara (largura / LARGURA_ORIGINAL); ValueError se ela não for 16:9."""
+    altura, largura = mascara.shape[:2]
+    if largura * ALTURA_ORIGINAL != altura * LARGURA_ORIGINAL:
+        raise ValueError(f"{funcao} espera a máscara do quadro inteiro (16:9); "
+                         f"recebeu {largura} × {altura} px")
+    return largura / LARGURA_ORIGINAL
+
+
+def _limpar_com_rotulos(mascara: np.ndarray):
+    """A limpar() devolvendo também os rótulos e as estatísticas do seu único
+    cálculo de componentes conexos. Os rótulos dos componentes apagados viram 0."""
+    escala = _escala_da_mascara(mascara, "limpar()")
+    elemento = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (TAMANHO_ELEMENTO, TAMANHO_ELEMENTO))
+    limpa = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, elemento)
+    limpa = cv2.morphologyEx(limpa, cv2.MORPH_CLOSE, elemento)
+    n, rotulos, stats, _ = cv2.connectedComponentsWithStats(limpa, connectivity=8)
+    area_min = AREA_MIN_COMPONENTE_ORIGINAL * escala ** 2
+    mantidos = []
+    # apaga só dentro da caixa de cada componente pequeno: varrer o quadro
+    # inteiro para cada um custaria ~9 ms, e quase sempre não há nenhum
+    for i in range(1, n):
+        x, y, w, h, area = stats[i]
+        if area < area_min:
+            dentro = rotulos[y:y + h, x:x + w] == i
+            limpa[y:y + h, x:x + w][dentro] = 0
+            rotulos[y:y + h, x:x + w][dentro] = 0
+        else:
+            mantidos.append(i)
+    return limpa, rotulos, stats, mantidos
+
+
 def limpar(mascara: np.ndarray) -> np.ndarray:
     """Etapa 2: limpeza morfológica da máscara da segmentar().
 
@@ -136,26 +186,23 @@ def limpar(mascara: np.ndarray) -> np.ndarray:
     inteiro sempre é). Um recorte que por acaso seja 16:9 passa com a área
     mínima errada: não passe recortes.
     Não escolhe o marcador: os componentes grandes que sobrarem (ex.: a cruz)
-    ficam para a selecionar_marcador().
+    ficam para a selecionar_marcador(). Para limpar e já ter a lista de
+    componentes, use limpar_e_listar(), que calcula os componentes uma vez só.
     """
-    altura, largura = mascara.shape[:2]
-    if largura * ALTURA_ORIGINAL != altura * LARGURA_ORIGINAL:
-        raise ValueError(f"limpar() espera a máscara do quadro inteiro (16:9); "
-                         f"recebeu {largura} × {altura} px")
-    elemento = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (TAMANHO_ELEMENTO, TAMANHO_ELEMENTO))
-    limpa = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, elemento)
-    limpa = cv2.morphologyEx(limpa, cv2.MORPH_CLOSE, elemento)
-    n, rotulos, stats, _ = cv2.connectedComponentsWithStats(limpa, connectivity=8)
-    escala = largura / LARGURA_ORIGINAL
-    area_min = AREA_MIN_COMPONENTE_ORIGINAL * escala ** 2
-    # apaga só dentro da caixa de cada componente pequeno: varrer o quadro
-    # inteiro para cada um custaria ~9 ms, e quase sempre não há nenhum
-    for i in range(1, n):
-        x, y, w, h, area = stats[i]
-        if area < area_min:
-            caixa = limpa[y:y + h, x:x + w]
-            caixa[rotulos[y:y + h, x:x + w] == i] = 0
-    return limpa
+    return _limpar_com_rotulos(mascara)[0]
+
+
+def limpar_e_listar(mascara: np.ndarray) -> tuple[np.ndarray, np.ndarray, list]:
+    """Etapa 2: limpar() e componentes() com um único cálculo de componentes conexos.
+
+    Saída: (limpa, rotulos, lista). `limpa` é igual à da limpar(); a lista
+    traz os mesmos componentes que componentes(limpa) daria, do maior para o
+    menor (só a numeração dos rótulos pode mudar). Os rótulos dos componentes
+    apagados viram 0. É o que o main.py usa: cada cálculo de componentes
+    conexos custa ~2–4 ms a 1920 × 1080.
+    """
+    limpa, rotulos, stats, mantidos = _limpar_com_rotulos(mascara)
+    return limpa, rotulos, _descrever(rotulos, stats, mantidos, mascara.shape[:2])
 
 
 @dataclass(frozen=True)
@@ -186,9 +233,14 @@ def componentes(mascara: np.ndarray) -> tuple[np.ndarray, list[Componente]]:
     Componente por região. A máscara de um componente c é `rotulos == c.rotulo`.
     """
     n, rotulos, stats, _ = cv2.connectedComponentsWithStats(mascara, connectivity=8)
-    altura, largura = mascara.shape[:2]
+    return rotulos, _descrever(rotulos, stats, range(1, n), mascara.shape[:2])
+
+
+def _descrever(rotulos: np.ndarray, stats: np.ndarray, ids, forma) -> list[Componente]:
+    """Um Componente para cada rótulo em `ids`, do maior para o menor."""
+    altura, largura = forma
     lista = []
-    for i in range(1, n):
+    for i in ids:
         x, y, w, h, area = (int(c) for c in stats[i])
         recorte = (rotulos[y:y + h, x:x + w] == i).astype(np.uint8)
         e = pose.elipse_equivalente(recorte)
@@ -200,20 +252,74 @@ def componentes(mascara: np.ndarray) -> tuple[np.ndarray, list[Componente]]:
         cv2.fillPoly(fecho, [cv2.convexHull(pontos)], 1)
         (_, _), (rw, rh), _ = cv2.minAreaRect(pontos)
         lista.append(Componente(
-            rotulo=i, area_px=area, u=x + e.u, v=y + e.v, caixa=(x, y, w, h),
+            rotulo=int(i), area_px=area, u=x + e.u, v=y + e.v, caixa=(x, y, w, h),
             rho=e.rho, theta=e.theta,
             solidez=area / max(int(fecho.sum()), area),
             retangularidade=area / max((rw + 1) * (rh + 1), area),
             toca_borda=x == 0 or y == 0 or x + w == largura or y + h == altura,
         ))
     lista.sort(key=lambda c: c.area_px, reverse=True)
-    return rotulos, lista
+    return lista
 
 
-def selecionar_marcador(mascara: np.ndarray, estado: dict | None) -> tuple[np.ndarray | None, dict]:
+def motivo_rejeicao(c: Componente, escala: float) -> str:
+    """Por que `c` não serve de marcador ("" se serve). Testa na ordem de MOTIVOS_REJEICAO."""
+    if c.toca_borda:
+        return "borda"      # marcador possivelmente cortado: centroide deslocado
+    if not AREA_MIN_MARCADOR_ORIGINAL * escala ** 2 <= c.area_px <= AREA_MAX_MARCADOR_ORIGINAL * escala ** 2:
+        return "area"
+    if not c.rho >= RHO_MIN_MARCADOR:       # "not >=" também pega o ρ = nan
+        return "rho"
+    if not c.solidez >= SOLIDEZ_MIN_MARCADOR:
+        return "solidez"
+    if not c.retangularidade >= RETANGULARIDADE_MIN_MARCADOR:
+        return "retangularidade"
+    return ""
+
+
+def selecionar_marcador(mascara: np.ndarray, estado: dict | None,
+                        listados: tuple | None = None) -> tuple[np.ndarray | None, dict]:
     """Etapa 3: escolhe o componente do marcador e rejeita a cruz do piso.
 
-    `estado` guarda o que for útil do quadro anterior (ex.: último centroide).
-    Retorna (mascara_do_marcador ou None, novo_estado).
+    Entrada: a máscara depois da limpar() (do quadro inteiro, 16:9), o
+    `estado` do quadro anterior (None no primeiro) e, opcionalmente,
+    `listados` = (rotulos, lista) da limpar_e_listar(), para não calcular os
+    componentes de novo.
+    Cada componente passa pelos limites de forma (motivo_rejeicao): borda,
+    área, ρ, solidez e retangularidade. Se sobrar mais de um, fica o mais perto
+    do centroide do último marcador aceito; sem anterior, o maior. A
+    proximidade só desempata, não rejeita: assim uma detecção errada não
+    prende as seguintes, e o marcador é reencontrado depois de uma perda.
+    Saída: (marcador, estado). `marcador` é uma máscara uint8 0/255 do tamanho
+    da entrada só com o marcador, com os buracos preenchidos pelo contorno
+    externo, ou None quando nenhum componente passa (quadro inválido). O
+    estado guarda "centroide" (u, v do último marcador aceito, px da
+    máscara), "motivo" ("" se válido; senão o motivo do maior componente,
+    um de MOTIVOS_REJEICAO) e "n_candidatos" (quantos passaram).
     """
-    raise NotImplementedError  # TODO(Júlia)
+    escala = _escala_da_mascara(mascara, "selecionar_marcador()")
+    rotulos, lista = listados if listados is not None else componentes(mascara)
+    anterior = (estado or {}).get("centroide")
+    aceitos, motivos = [], []
+    for c in lista:
+        motivo = motivo_rejeicao(c, escala)
+        if motivo:
+            motivos.append(motivo)
+        else:
+            aceitos.append(c)
+    if not aceitos:
+        return None, {"centroide": anterior, "motivo": motivos[0] if motivos else "sem_componente",
+                      "n_candidatos": 0}
+    if anterior is not None and len(aceitos) > 1:
+        escolhido = min(aceitos, key=lambda c: np.hypot(c.u - anterior[0], c.v - anterior[1]))
+    else:
+        escolhido = aceitos[0]          # a lista vem do maior para o menor
+    x, y, w, h = escolhido.caixa
+    recorte = (rotulos[y:y + h, x:x + w] == escolhido.rotulo).astype(np.uint8)
+    contornos, _ = cv2.findContours(recorte, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    cheio = np.zeros((h, w), np.uint8)
+    cv2.drawContours(cheio, contornos, -1, 255, thickness=cv2.FILLED)   # preenche os buracos
+    marcador = np.zeros_like(mascara)
+    marcador[y:y + h, x:x + w] = cheio
+    return marcador, {"centroide": (escolhido.u, escolhido.v), "motivo": "",
+                      "n_candidatos": len(aceitos)}
