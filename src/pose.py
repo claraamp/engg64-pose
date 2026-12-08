@@ -201,12 +201,31 @@ def orientar_pelo_movimento(k, XW, YW, psi, dk: int = DK_MOVIMENTO,
     return saida, trechos
 
 
+def dividir_trechos(k, valido, lacuna_max: int = LACUNA_MAX_QUADROS) -> list[np.ndarray]:
+    """Índices dos quadros válidos, agrupados em trechos.
+
+    Mesma regra da orientar_pelo_movimento(): mais de `lacuna_max` quadros
+    inválidos seguidos separam dois trechos. Dentro de um trecho a continuidade
+    temporal vale; entre trechos, não (o robô pode ter girado na lacuna).
+    Entrada: k e valido (bool ou 0/1) do mesmo tamanho, em ordem de k.
+    Saída: lista de arrays de índices (posições em k), um por trecho.
+    """
+    k = np.asarray(k, dtype=int)
+    validos = np.flatnonzero(np.asarray(valido, dtype=bool))
+    if len(validos) == 0:
+        return []
+    cortes = np.flatnonzero(np.diff(k[validos]) > lacuna_max + 1) + 1
+    return np.split(validos, cortes)
+
+
 def resolver_ambiguidade(psi: float, psi_anterior: float | None, psi_inicial: float | None = None) -> float:
     """Escolhe entre ψ e ψ + π o mais próximo da referência.
 
     Referência = ψ do último quadro válido; no 1º quadro válido, `psi_inicial`
-    (frente do robô definida à mão). TODO(Clara, até 29/11): tratar sequências
-    longas de quadros inválidos.
+    (frente do robô definida à mão). Depois de uma lacuna longa (mais de
+    LACUNA_MAX_QUADROS inválidos), o ψ de antes da lacuna é só um palpite: o
+    main.py refaz a frente desse trecho pelo movimento (orientar_pelo_movimento)
+    e só fica com o palpite se o robô não andou o bastante para decidir.
     """
     ref = psi_anterior if psi_anterior is not None else psi_inicial
     if ref is None:

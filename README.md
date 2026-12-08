@@ -23,6 +23,7 @@ src/
   escolher_escala.py  medição que justifica a ESCALA (desvio da pose e tempo por escala)
   comparar_segmentacao.py  compara as segmentações e justifica o LIMIAR_VERMELHO
   avaliar_morfologia.py  mede a limpeza morfológica e a forma dos componentes
+  avaliar_psi.py   continuidade de ψ nos CSVs: saltos > 90° e erro contra o ground truth
 tests/             testes das convenções (pytest)
 docs/              registro dos resultados e das escolhas (escala.md, segmentacao.md, morfologia.md)
 notebooks/         notebook para rodar no Colab
