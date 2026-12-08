@@ -138,5 +138,4 @@ Comparando o θI do pipeline com o do ground truth nos 37 quadros, o pipeline fi
 
 ## Pendências
 
-- Rotular os dois vídeos e subir `data/ground_truth/video1_gt.csv` e `video2_gt.csv`.
-- Depois: `avaliacao.selecoes_incorretas(df, ground_truth)`, comparando o `uc_px`/`vc_px` do CSV com o do ground truth nos k em comum (card "Scripts de métricas e gráficos"). Para o θI, comparar a diferença módulo π.
+- `avaliacao.selecoes_incorretas(df, ground_truth)`, comparando o `uc_px`/`vc_px` do CSV com o do ground truth nos k em comum (card "Scripts de métricas e gráficos"). Para o θI, comparar a diferença módulo π e reportar viés e dispersão (ver "Viés no θI").
