@@ -2,6 +2,7 @@
 data/*
 !data/.gitkeep
 !data/H.txt
+!data/ground_truth/
 results/*
 !results/.gitkeep
 *.mp4
