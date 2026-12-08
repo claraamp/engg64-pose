@@ -14,6 +14,7 @@ src/
   pose.py          etapas 4–5 (Clara)
   overlay.py       sobreposição da etapa 4: contorno, elipse, eixos, centroide (Clara)
   testar_momentos.py  etapa 4 com máscara feita à mão ou sintética -> results/momentos_teste.png
+  conferir_homografia.py  confere a H_L: grade do piso (mm) sobre um quadro -> results/homografia_<video>_k<k>.jpg
   main.py          pipeline: vídeo -> CSV (Clara, com Júlia)
   avaliacao.py     métricas (Amanda)
   rotular_gt.py    ground truth manual do marcador numa amostra de quadros (Amanda)
@@ -47,8 +48,7 @@ pytest                           # deve passar tudo
 ## Execução
 
 1. Baixe os 2 vídeos do Moodle da disciplina para `data/`. Para conferir fps, nº de quadros e resolução e salvar quadros de amostra em `results/amostras/`: `python src/inspecionar_videos.py`.
-2. A homografia H_L do enunciado (Eq. 3) já está em `data/H.txt`. O script para conferi-la sobre um quadro (`src/conferir_homografia.py`) entra com o PR da homografia; até lá, o comando abaixo ainda não existe:
-   `python src/conferir_homografia.py data/video1.MP4`
+2. A homografia H_L do enunciado (Eq. 3) já está em `data/H.txt`. Para conferi-la sobre um quadro: `python src/conferir_homografia.py data/video1.MP4 --k 0`. A grade do piso (a cada 500 mm) e os eixos +XW e +YW saem em `results/homografia_video1_k0.jpg`.
 3. Rode:
 
 ```bash
