@@ -45,8 +45,10 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
         linha = io_csv.nova_linha(video, k, np.nan)
 
         reduzido = segmentacao.reduzir(quadro, ESCALA)
-        mascara = segmentacao.limpar(segmentacao.segmentar(reduzido))
-        marcador, estado = segmentacao.selecionar_marcador(mascara, estado)
+        # limpar_e_listar: a limpeza e a lista de componentes com um único
+        # cálculo de componentes conexos, que a seleção reaproveita
+        limpa, rotulos, lista = segmentacao.limpar_e_listar(segmentacao.segmentar(reduzido))
+        marcador, estado = segmentacao.selecionar_marcador(limpa, estado, (rotulos, lista))
 
         if marcador is not None:
             uc, vc, thI = pose.pose_imagem(marcador)
