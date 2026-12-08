@@ -17,15 +17,17 @@ src/
   conferir_homografia.py  confere a H_L: grade do piso (mm) sobre um quadro -> results/homografia_<video>_k<k>.jpg
   main.py          pipeline: vídeo -> CSV (Clara, com Júlia)
   avaliacao.py     métricas (Amanda)
+  rotular_gt.py    ground truth manual do marcador numa amostra de quadros (Amanda)
   graficos.py      figuras do relatório (Amanda)
   csv_ficticio.py  CSV de mentira no formato certo, para testar métricas e gráficos
   inspecionar_videos.py  metadados dos vídeos (fps, quadros, resolução) e quadros de amostra
   escolher_escala.py  medição que justifica a ESCALA (desvio da pose e tempo por escala)
   comparar_segmentacao.py  compara as segmentações e justifica o LIMIAR_VERMELHO
+  avaliar_morfologia.py  mede a limpeza morfológica e a forma dos componentes
 tests/             testes das convenções (pytest)
-docs/              registro dos resultados e das escolhas (escala.md, segmentacao.md)
+docs/              registro dos resultados e das escolhas (escala.md, segmentacao.md, morfologia.md)
 notebooks/         notebook para rodar no Colab
-data/              vídeos e H.txt (vídeos fora do git)
+data/              vídeos, H.txt e ground_truth/ (só os vídeos ficam fora do git)
 results/           CSVs, .mat, figuras e vídeos gerados (fora do git)
 report/            figuras finais para o relatório (o texto fica no Overleaf)
 ```
@@ -56,6 +58,8 @@ python src/main.py data/video1.MP4 --H data/H.txt
 Use o nome do arquivo exatamente como está em `data/`: os vídeos vêm com extensão `.MP4` maiúscula, e no Linux e no Colab `video1.mp4` não encontra `video1.MP4`.
 
 O CSV sai em `results/<video>_pose.csv`. Para testar gráficos antes do pipeline existir: `python src/csv_ficticio.py`.
+
+Ground truth manual (precisa de tela, não roda no Colab): `python src/rotular_gt.py data/video1.MP4`. Clique perto do marcador e, no zoom, na ponta da frente (lado da barra do sensor) e na de trás. Para conferir: `--revisar`. Protocolo em [docs/ground_truth.md](docs/ground_truth.md).
 
 Para testar a etapa 4 sem a segmentação: `python src/testar_momentos.py --angulo 30` (retângulo sintético) ou `python src/testar_momentos.py --mascara minha_mascara.png` (máscara desenhada à mão, 16:9 e de preferência no tamanho do quadro reduzido, marcador claro sobre fundo escuro). Rode da raiz do repositório: a figura vai para `results/`, que está no `.gitignore`.
 

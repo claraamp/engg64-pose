@@ -9,9 +9,12 @@ quando não houver detecção válida no quadro.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import cv2
 import numpy as np
 
+import pose
 from convencoes import ALTURA_ORIGINAL, LARGURA_ORIGINAL
 
 # Interpolação da redução: INTER_AREA faz a média dos pixels que caem em cada
@@ -44,6 +47,27 @@ HSV_S_MIN = 160
 HSV_V_MIN = 80
 
 METODO_SEGMENTACAO = "diferenca"
+
+# Limpeza (limpar): abertura e fechamento com elemento 3×3 em cruz (o
+# MORPH_ELLIPSE 3×3 do OpenCV é o "+" de 5 px) e, depois, remoção dos
+# componentes pequenos. Medido nos 1035 quadros dos dois vídeos
+# (ESCALA = 0,5), depois da segmentar():
+#   - o marcador quase não tem buracos (até 5 px, em 66 dos 1035 quadros):
+#     o fechamento 3×3 basta, e depois da limpar() não sobra nenhum;
+#   - o que sobra além do marcador é pequeno: o LED vermelho do robô (até 33
+#     px no video1 e 15 px no video2) e restos da cruz (até 5 px). O marcador
+#     tem no mínimo 2177 px;
+#   - a abertura que tiraria o LED (7×7) move o centroide até 0,9 mm e o θI
+#     até 0,6°. Por isso o LED sai pelo filtro de área, que não toca no
+#     marcador: a limpar() inteira move o centroide no máximo 0,29 mm e o θI
+#     0,21°, e não sobra nada além do marcador em nenhum quadro.
+# Medição: src/avaliar_morfologia.py e docs/morfologia.md.
+TAMANHO_ELEMENTO = 3
+# Área mínima de um componente em 3840×2160; numa máscara reduzida vale
+# AREA_MIN_COMPONENTE_ORIGINAL · escala² (500 px a 0,5), com a escala tirada
+# da largura da máscara. Fica 15 vezes acima
+# do LED e 4 vezes abaixo do menor marcador.
+AREA_MIN_COMPONENTE_ORIGINAL = 2000
 
 
 def reduzir(quadro_bgr: np.ndarray, escala: float) -> np.ndarray:
@@ -99,8 +123,91 @@ def segmentar(quadro_bgr: np.ndarray, metodo: str = METODO_SEGMENTACAO) -> np.nd
 
 
 def limpar(mascara: np.ndarray) -> np.ndarray:
-    """Etapa 2: abertura/fechamento morfológico."""
-    raise NotImplementedError  # TODO(Júlia)
+    """Etapa 2: limpeza morfológica da máscara da segmentar().
+
+    Entrada: máscara uint8 0/255 de um quadro 3840×2160 reduzido (ou não).
+    Saída: máscara uint8 0/255 do mesmo tamanho, depois de abertura e
+    fechamento com o elemento TAMANHO_ELEMENTO × TAMANHO_ELEMENTO em cruz e
+    sem os componentes menores que AREA_MIN_COMPONENTE_ORIGINAL · escala² px.
+    A escala vem da largura da máscara (largura / LARGURA_ORIGINAL), então
+    a área mínima não depende de quem chama lembrar a escala. Por isso a
+    máscara tem de ser a do quadro inteiro: levanta ValueError se ela não for
+    exatamente 16:9 (a reduzir() só dá tamanhos inteiros, então a do quadro
+    inteiro sempre é). Um recorte que por acaso seja 16:9 passa com a área
+    mínima errada: não passe recortes.
+    Não escolhe o marcador: os componentes grandes que sobrarem (ex.: a cruz)
+    ficam para a selecionar_marcador().
+    """
+    altura, largura = mascara.shape[:2]
+    if largura * ALTURA_ORIGINAL != altura * LARGURA_ORIGINAL:
+        raise ValueError(f"limpar() espera a máscara do quadro inteiro (16:9); "
+                         f"recebeu {largura} × {altura} px")
+    elemento = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (TAMANHO_ELEMENTO, TAMANHO_ELEMENTO))
+    limpa = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, elemento)
+    limpa = cv2.morphologyEx(limpa, cv2.MORPH_CLOSE, elemento)
+    n, rotulos, stats, _ = cv2.connectedComponentsWithStats(limpa, connectivity=8)
+    escala = largura / LARGURA_ORIGINAL
+    area_min = AREA_MIN_COMPONENTE_ORIGINAL * escala ** 2
+    # apaga só dentro da caixa de cada componente pequeno: varrer o quadro
+    # inteiro para cada um custaria ~9 ms, e quase sempre não há nenhum
+    for i in range(1, n):
+        x, y, w, h, area = stats[i]
+        if area < area_min:
+            caixa = limpa[y:y + h, x:x + w]
+            caixa[rotulos[y:y + h, x:x + w] == i] = 0
+    return limpa
+
+
+@dataclass(frozen=True)
+class Componente:
+    """Um componente conexo da máscara, com o que a seleção do marcador usa.
+
+    Coordenadas e áreas no quadro reduzido (px). `rotulo` é o valor do
+    componente na matriz de rótulos que componentes() devolve.
+    """
+
+    rotulo: int
+    area_px: int
+    u: float                # centroide (px)
+    v: float
+    caixa: tuple            # (x, y, largura, altura) em px
+    rho: float              # alongamento a/b da elipse equivalente (pose.elipse_equivalente)
+    theta: float            # orientação da elipse (rad), (−π/2, π/2]
+    solidez: float          # área / área do fecho convexo (1 = convexo; a cruz dá bem menos)
+    retangularidade: float  # área / área do menor retângulo girado que o contém
+    toca_borda: bool        # encosta na borda do quadro (marcador possivelmente cortado)
+
+
+def componentes(mascara: np.ndarray) -> tuple[np.ndarray, list[Componente]]:
+    """Etapa 2: componentes conexos (vizinhança 8) da máscara, do maior para o menor.
+
+    Entrada: máscara uint8 0/255. Saída: (rotulos, lista), em que `rotulos` é
+    a matriz int32 do cv2.connectedComponents (0 = fundo) e a lista traz um
+    Componente por região. A máscara de um componente c é `rotulos == c.rotulo`.
+    """
+    n, rotulos, stats, _ = cv2.connectedComponentsWithStats(mascara, connectivity=8)
+    altura, largura = mascara.shape[:2]
+    lista = []
+    for i in range(1, n):
+        x, y, w, h, area = (int(c) for c in stats[i])
+        recorte = (rotulos[y:y + h, x:x + w] == i).astype(np.uint8)
+        e = pose.elipse_equivalente(recorte)
+        contornos, _ = cv2.findContours(recorte, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        pontos = np.vstack(contornos)
+        # áreas do fecho e do retângulo contadas em pixels (rasterizadas), para
+        # comparar com `area` na mesma unidade: um componente de 1 px dá 1, não 0
+        fecho = np.zeros_like(recorte)
+        cv2.fillPoly(fecho, [cv2.convexHull(pontos)], 1)
+        (_, _), (rw, rh), _ = cv2.minAreaRect(pontos)
+        lista.append(Componente(
+            rotulo=i, area_px=area, u=x + e.u, v=y + e.v, caixa=(x, y, w, h),
+            rho=e.rho, theta=e.theta,
+            solidez=area / max(int(fecho.sum()), area),
+            retangularidade=area / max((rw + 1) * (rh + 1), area),
+            toca_borda=x == 0 or y == 0 or x + w == largura or y + h == altura,
+        ))
+    lista.sort(key=lambda c: c.area_px, reverse=True)
+    return rotulos, lista
 
 
 def selecionar_marcador(mascara: np.ndarray, estado: dict | None) -> tuple[np.ndarray | None, dict]:

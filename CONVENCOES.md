@@ -13,7 +13,7 @@ Este arquivo e o `src/convencoes.py` são o contrato entre os módulos. O `.py` 
 | Homografia | `s[u, v, 1]ᵀ = H_L · [XW, YW, 1]ᵀ` (Eq. 2), de mundo (mm, ZW = 0) para imagem **original** (px). A pose usa H_L⁻¹ (Eqs. 4–6). H_L (Eq. 3) está em `data/H.txt`. A H_L é afim (última linha [0 0 1]), então s = 1 sempre; o código normaliza mesmo assim, como manda a Eq. 4 |
 | Pré-condição da H_L | Só vale para o quadro em paisagem, 3840 × 2160, como o enunciado define. Se o quadro lido tiver outro tamanho ou vier girado (o OpenCV pode aplicar o metadado de rotação do vídeo), a H_L não se aplica |
 | Eixos do mundo | Origem sob a câmera, perto do centro da imagem (px 1952,6; 1081,8). +XW aponta para **cima** na imagem (−v) e +YW para a **esquerda** (−u). Escalas diferentes nos dois eixos: **1,099 mm/px em u** (ao longo de YW) e **1,083 mm/px em v** (ao longo de XW), 1,5% de diferença. Distância em pixels não se converte com um fator único: use sempre a H_L. Os sinais de θI e ψ são opostos: um giro horário na tela aumenta θI e diminui ψ (ψ ≈ −90° − θI, mód. 180°: a relação não resolve a ambiguidade). Por causa das duas escalas, a diferença chega a 0,42° |
-| ψ | Frente do robô a partir de +XW, em (−π, π], com a ambiguidade de 180° já resolvida. Para plotar, `np.unwrap` |
+| ψ | Frente do robô a partir de +XW, em (−π, π], com a ambiguidade de 180° já resolvida. Frente = lado da barra preta do sensor, o sentido em que o robô anda: sem `--psi-inicial`, o `main.py` decide pelo movimento (`pose.orientar_pelo_movimento`). Para plotar, `np.unwrap` |
 | Unidades | mm e rad nos arquivos; graus só nos rótulos dos gráficos |
 
 ## CSV de saída (um por vídeo, `results/<video>_pose.csv`)
@@ -29,18 +29,32 @@ video,k,t_s,valido,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
 - Separador vírgula, ponto decimal, 6 casas, UTF-8, com cabeçalho
 - Sempre gravar com `io_csv.salvar()` e ler com `io_csv.carregar()`: os dois checam o contrato e falham cedo
 
+## Ground truth manual (`data/ground_truth/<video>_gt.csv`)
+
+```
+video,n_quadros_video,k,origem,visivel,u_frente_px,v_frente_px,u_tras_px,v_tras_px,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
+```
+
+- Mesmas regras do CSV de saída: k do OpenCV com a lista de edição, px de 3840 × 2160, mm e rad, 6 casas, vazio (NaN) quando `visivel` = 0.
+- `n_quadros_video`: quadros do vídeo rotulado (confere que é o mesmo arquivo; os k dependem disso).
+- As pontas são o meio dos lados curtos do marcador, na borda de fora do vermelho; a frente é o lado da barra preta do sensor. Marcador cortado ou encoberto: `visivel` = 0. O centroide é o ponto médio e o ψ vai de trás para a frente, sem ambiguidade.
+- Amostra: k = 15 + 30n, mais os casos difíceis (coluna `origem`). Ler com `rotular_gt.carregar_gt()`. Protocolo em `docs/ground_truth.md`.
+
 ## Interfaces entre módulos
 
 ```
 segmentacao.reduzir(quadro_bgr, escala)          -> quadro reduzido
 segmentacao.segmentar(quadro, metodo="diferenca") -> máscara uint8 0/255
 segmentacao.limpar(mascara)                      -> máscara limpa
+segmentacao.componentes(mascara)                 -> (rótulos, lista de Componente: área, centroide, ρ, solidez…)
 segmentacao.selecionar_marcador(mascara, estado) -> (máscara do marcador | None, estado)
 pose.elipse_equivalente(mascara_marcador)        -> ElipseEquivalente  m00, u, v, μ20, μ02, μ11, a, b, θ, ρ (coords. da máscara)
 pose.pose_imagem(mascara_marcador)               -> (uc, vc, thetaI)   uc, vc já em 3840×2160
 pose.pose_mundo(uc, vc, thetaI, H)               -> (XW, YW, psi)      psi ainda ambíguo
 pose.resolver_ambiguidade(psi, psi_anterior)     -> psi
+pose.orientar_pelo_movimento(k, XW, YW, psi)     -> (psi, trechos)    frente pelo sentido do movimento, depois do laço
 overlay.desenhar_overlay(quadro, mascara, elipse, pose, k) -> cópia do quadro com a sobreposição
+rotular_gt.carregar_gt(caminho)                  -> DataFrame do ground truth (COLUNAS_GT)
 ```
 
 ## Git

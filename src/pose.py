@@ -157,6 +157,71 @@ def pose_mundo(uc: float, vc: float, thetaI: float, H: np.ndarray, l_px: float =
     return float(X[0]), float(Y[0]), float(wrap_pi(psi))  # (XW, YW) = ponto 1 (Eq. 4)
 
 
+# Frente pelo movimento (orientar_pelo_movimento). Medido nos dois vídeos, em
+# todos os quadros: o robô anda sempre (330–365 mm por segundo) e nunca de ré
+# (a direção do deslocamento fica a menos de 60° do eixo em 97–100% do tempo e
+# nunca a mais de 120°). Então o sentido do deslocamento diz qual é a frente.
+DK_MOVIMENTO = 15            # quadros entre as posições comparadas (~0,5 s, ~170 mm)
+DESLOC_MIN_MOVIMENTO_MM = 100.0  # abaixo disso a direção do deslocamento não conta
+LACUNA_MAX_QUADROS = 15      # mais quadros inválidos que isso separa trechos
+
+
+def orientar_pelo_movimento(k, XW, YW, psi, dk: int = DK_MOVIMENTO,
+                            desloc_min_mm: float = DESLOC_MIN_MOVIMENTO_MM,
+                            lacuna_max: int = LACUNA_MAX_QUADROS):
+    """Escolhe a frente do robô pelo sentido em que ele anda.
+
+    É a "identificação inicial da frente" da etapa 5 do enunciado; a
+    "continuidade temporal" continua com a resolver_ambiguidade(), que deixa o
+    ψ coerente de um quadro para o outro. Sem `psi_inicial`, porém, a frente
+    pode sair invertida no trecho inteiro. Aqui, em cada trecho de quadros
+    válidos (separados por lacunas de mais de `lacuna_max` quadros, depois das
+    quais a continuidade não vale mais), compara o ψ com a direção do
+    deslocamento entre k e k + dk. A decisão é uma votação ponderada pelo
+    ângulo: soma os cossenos de (direção do deslocamento − ψ) e, se a soma der
+    negativa, soma π ao trecho todo. Pares com ψ quase perpendicular ao
+    deslocamento pesam pouco; os alinhados ou opostos pesam mais.
+
+    Nos dois vídeos do projeto o ψ do primeiro quadro já sai com a frente
+    certa, então nenhum trecho é invertido (concordância de 100%): a
+    inversão é exercitada só nos testes sintéticos (tests/test_frente.py).
+
+    Entrada: arrays do mesmo tamanho; quadros inválidos com NaN em XW/YW/psi.
+    Saída: (psi corrigido, lista com um dict por trecho: k_inicio, k_fim,
+    invertido (True/False, ou None se o robô não andou o bastante para decidir)
+    e concordancia = fração dos pares que concordam com a frente escolhida).
+    """
+    k = np.asarray(k, dtype=int)
+    X, Y, P = (np.asarray(a, dtype=float) for a in (XW, YW, psi))
+    saida = P.copy()
+    validos = np.flatnonzero(np.isfinite(X) & np.isfinite(Y) & np.isfinite(P))
+    trechos = []
+    if len(validos) == 0:
+        return saida, trechos
+    cortes = np.flatnonzero(np.diff(k[validos]) > lacuna_max + 1) + 1
+    for idx in np.split(validos, cortes):
+        pos = {int(k[i]): i for i in idx}
+        votos = []
+        for i in idx:
+            j = pos.get(int(k[i]) + dk)
+            if j is None:
+                continue
+            dX, dY = X[j] - X[i], Y[j] - Y[i]
+            if np.hypot(dX, dY) < desloc_min_mm:
+                continue
+            votos.append(np.cos(np.arctan2(dY, dX) - P[i]))
+        info = {"k_inicio": int(k[idx[0]]), "k_fim": int(k[idx[-1]]), "invertido": None, "concordancia": None}
+        if votos:
+            votos = np.array(votos)
+            invertido = bool(votos.sum() < 0)
+            if invertido:
+                saida[idx] = wrap_pi(P[idx] + np.pi)
+            info.update(invertido=invertido,
+                        concordancia=float(np.mean(votos < 0) if invertido else np.mean(votos > 0)))
+        trechos.append(info)
+    return saida, trechos
+
+
 def resolver_ambiguidade(psi: float, psi_anterior: float | None, psi_inicial: float | None = None) -> float:
     """Escolhe entre ψ e ψ + π o mais próximo da referência.
 
