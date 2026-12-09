@@ -41,8 +41,8 @@ def test_processar_usa_fps_medido(video_sintetico, tmp_path, monkeypatch):
     # A segmentação ainda não existe: todo quadro sai inválido.
     monkeypatch.setattr(main.segmentacao, "reduzir", lambda q, e: q)
     monkeypatch.setattr(main.segmentacao, "segmentar", lambda q: q[..., 0])
-    monkeypatch.setattr(main.segmentacao, "limpar", lambda m: m)
-    monkeypatch.setattr(main.segmentacao, "selecionar_marcador", lambda m, e: (None, e))
+    monkeypatch.setattr(main.segmentacao, "limpar_e_listar", lambda m: (m, None, None))
+    monkeypatch.setattr(main.segmentacao, "selecionar_marcador", lambda m, e, listados=None: (None, e))
     # CAP_PROP_FPS errado de propósito, como no video1: o t_s não pode depender dele.
     # Embrulha o VideoCapture em vez de fazer subclasse de um tipo do OpenCV.
     abrir_original = cv2.VideoCapture

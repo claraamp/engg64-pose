@@ -25,7 +25,7 @@ video,k,t_s,valido,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad
 - `video`: nome do arquivo de vídeo sem extensão
 - `k`: índice do quadro, começando em 0; `t_s = k / fps`, com o fps **medido pelos timestamps** (`convencoes.fps_medido`), não o `CAP_PROP_FPS`: no video1 o cabeçalho dá 29,992 e a taxa real é 30000/1001
 - `k` é o índice do quadro como o OpenCV/FFmpeg entrega, **respeitando a lista de edição (`elst`) do MP4**: k = 0 é o primeiro quadro visível, com timestamp 0. Os vídeos escondem quadros no começo (30 no video1, 6 no video2); uma ferramenta que ignore a lista de edição numera os quadros deslocados
-- `valido`: 1 ou 0. Quadro inválido tem as colunas de pose **vazias** (NaN), nunca 0
+- `valido`: 1 ou 0. Quadro inválido tem as colunas de pose **vazias** (NaN), nunca 0. É 0 quando a `selecionar_marcador()` não aceita nenhum componente; o motivo fica no `estado` (`segmentacao.MOTIVOS_REJEICAO`)
 - Separador vírgula, ponto decimal, 6 casas, UTF-8, com cabeçalho
 - Sempre gravar com `io_csv.salvar()` e ler com `io_csv.carregar()`: os dois checam o contrato e falham cedo
 
@@ -47,7 +47,8 @@ segmentacao.reduzir(quadro_bgr, escala)          -> quadro reduzido
 segmentacao.segmentar(quadro, metodo="diferenca") -> máscara uint8 0/255
 segmentacao.limpar(mascara)                      -> máscara limpa
 segmentacao.componentes(mascara)                 -> (rótulos, lista de Componente: área, centroide, ρ, solidez…)
-segmentacao.selecionar_marcador(mascara, estado) -> (máscara do marcador | None, estado)
+segmentacao.limpar_e_listar(mascara)             -> (máscara limpa, rótulos, lista de Componente)  um cálculo de componentes só
+segmentacao.selecionar_marcador(mascara, estado, listados=None) -> (máscara do marcador | None, estado: centroide, motivo, n_candidatos)
 pose.elipse_equivalente(mascara_marcador)        -> ElipseEquivalente  m00, u, v, μ20, μ02, μ11, a, b, θ, ρ (coords. da máscara)
 pose.pose_imagem(mascara_marcador)               -> (uc, vc, thetaI)   uc, vc já em 3840×2160
 pose.pose_mundo(uc, vc, thetaI, H)               -> (XW, YW, psi)      psi ainda ambíguo

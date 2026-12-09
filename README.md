@@ -14,6 +14,7 @@ src/
   pose.py          etapas 4–5 (Clara)
   overlay.py       sobreposição da etapa 4: contorno, elipse, eixos, centroide (Clara)
   testar_momentos.py  etapa 4 com máscara feita à mão ou sintética -> results/momentos_teste.png
+  conferir_homografia.py  confere a H_L: grade do piso (mm) sobre um quadro -> results/homografia_<video>_k<k>.jpg
   main.py          pipeline: vídeo -> CSV (Clara, com Júlia)
   avaliacao.py     métricas (Amanda)
   rotular_gt.py    ground truth manual do marcador numa amostra de quadros (Amanda)
@@ -22,10 +23,11 @@ src/
   inspecionar_videos.py  metadados dos vídeos (fps, quadros, resolução) e quadros de amostra
   escolher_escala.py  medição que justifica a ESCALA (desvio da pose e tempo por escala)
   comparar_segmentacao.py  compara as segmentações e justifica o LIMIAR_VERMELHO
+  avaliar_selecao.py  mede a seleção do marcador: válidos, ground truth e cruz na máscara
   avaliar_morfologia.py  mede a limpeza morfológica e a forma dos componentes
   avaliar_psi.py   continuidade de ψ nos CSVs: saltos > 90° e erro contra o ground truth
 tests/             testes das convenções (pytest)
-docs/              registro dos resultados e das escolhas (escala.md, segmentacao.md, morfologia.md)
+docs/              registro dos resultados e das escolhas (escala.md, segmentacao.md, morfologia.md, selecao.md)
 notebooks/         notebook para rodar no Colab
 data/              vídeos, H.txt e ground_truth/ (só os vídeos ficam fora do git)
 results/           CSVs, .mat, figuras e vídeos gerados (fora do git)
@@ -48,8 +50,7 @@ pytest                           # deve passar tudo
 ## Execução
 
 1. Baixe os 2 vídeos do Moodle da disciplina para `data/`. Para conferir fps, nº de quadros e resolução e salvar quadros de amostra em `results/amostras/`: `python src/inspecionar_videos.py`.
-2. A homografia H_L do enunciado (Eq. 3) já está em `data/H.txt`. O script para conferi-la sobre um quadro (`src/conferir_homografia.py`) entra com o PR da homografia; até lá, o comando abaixo ainda não existe:
-   `python src/conferir_homografia.py data/video1.MP4`
+2. A homografia H_L do enunciado (Eq. 3) já está em `data/H.txt`. Para conferi-la sobre um quadro: `python src/conferir_homografia.py data/video1.MP4 --k 0`. A grade do piso (a cada 500 mm) e os eixos +XW e +YW saem em `results/homografia_video1_k0.jpg`.
 3. Rode:
 
 ```bash

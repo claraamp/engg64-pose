@@ -56,17 +56,17 @@ Forma dos componentes da máscara sem limpeza, com pelo menos 10 px (`results/mo
 
 ## Pendências para a seleção do marcador
 
-- Nos dois vídeos, depois da `limpar()`, o marcador é o único componente. A `selecionar_marcador()` ainda precisa de critérios para quando isso não valer (iluminação diferente, cruz maior na máscara). Os números acima dão os limites:
-  - área: 2177 a 2496 px;
-  - ρ: ≥ 1,82;
-  - solidez: ≥ 0,93;
-  - retangularidade: ≥ 0,88.
-- O ρ da cruz é 1,07 a 1,10 inteira e ≈ 1,38 pela metade (revisão do #6). Para separar marcador e cruz pelo ρ, algo como 1,6.
-- A proximidade ao quadro anterior não separa o LED, que anda junto com o marcador. A área separa.
-- `toca_borda` marca um componente que encosta na borda do quadro: o marcador pode estar cortado, e o centroide sai deslocado.
-- Preencher o marcador escolhido pelo contorno externo (`drawContours` com `thickness=-1`, como no ED 9) cobre buracos maiores que o fechamento 3×3 não fecha. Nos dois vídeos não há nenhum depois da `limpar()`, mas não custa.
-- A `limpar()` e a `componentes()` calculam os componentes conexos cada uma (~2–3 ms a mais por quadro). Quando a seleção chamar as duas em todo quadro, dá para calcular uma vez só.
-- Quando o ground truth manual (#9) entrar: pôr aqui a comparação da `limpar()` com os rótulos, como validação contra uma referência independente.
+Feitas na seleção do marcador (#13, `docs/selecao.md`):
+
+- **Limites de forma**, com folga em relação ao marcador medido acima (área de 2177 a 2496 px, ρ ≥ 1,82, solidez ≥ 0,93, retangularidade ≥ 0,88): feito. A cruz cai pelo ρ (limite 1,6, entre a cruz pela metade, ≈ 1,38, e o marcador) e pela área.
+- **LED:** feito. Ele cai pela área. A proximidade ao quadro anterior não o separaria, porque ele anda junto com o marcador, e na seleção ela só desempata.
+- **Borda:** feito. Um componente que toca a borda do quadro é rejeitado (`toca_borda`), porque o marcador pode estar cortado e o centroide sai deslocado.
+- **Buracos:** feito. O marcador escolhido é preenchido pelo contorno externo (`drawContours` com espessura −1).
+- **Componentes conexos uma vez só:** feito, com a `limpar_e_listar()`, que o `main.py` usa (5,3 ms contra 7,9 ms).
+
+Continua pendente:
+
+- Pôr aqui a comparação da `limpar()` com o ground truth manual (`data/ground_truth/`), como validação contra uma referência independente.
 
 ## Como reproduzir
 
