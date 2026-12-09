@@ -69,24 +69,44 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
     for linha in linhas:
         linha["t_s"] = linha["k"] / fps
 
-    # Sem --psi-inicial, a frente sai do sentido do movimento (o robô nunca
-    # anda de ré nos vídeos): soma π aos trechos em que o ψ aponta contra
-    # (votação ponderada; ver pose.orientar_pelo_movimento).
-    if psi_inicial is None and linhas:
-        col = {c: np.array([l[c] for l in linhas], dtype=float) for c in ("k", "XW_mm", "YW_mm", "psi_rad")}
-        psi_novo, trechos = pose.orientar_pelo_movimento(col["k"], col["XW_mm"], col["YW_mm"], col["psi_rad"])
-        for linha, p in zip(linhas, psi_novo):
-            if linha["valido"]:
-                linha["psi_rad"] = float(p)
-        for t in trechos:
-            if t["invertido"] is None:
+    # Frente (etapa 5: "identificação inicial da frente + continuidade
+    # temporal"). No laço acima, a continuidade já escolheu entre ψ e ψ + π
+    # quadro a quadro. Aqui, a frente de cada trecho (quadros válidos separados
+    # por lacunas de mais de pose.LACUNA_MAX_QUADROS) é decidida pelo sentido
+    # do movimento: o robô nunca anda de ré nos vídeos. Com --psi-inicial, o
+    # 1º trecho fica com a frente dada à mão e os seguintes vão pelo movimento,
+    # porque na lacuna o robô pode ter girado e a continuidade não vale mais.
+    col = {c: np.array([l[c] for l in linhas], dtype=float) for c in ("k", "XW_mm", "YW_mm", "psi_rad")}
+    psi_novo, trechos = pose.frente_por_trecho(col["k"], col["XW_mm"], col["YW_mm"], col["psi_rad"],
+                                               psi_inicial_dado=psi_inicial is not None)
+    for linha, p in zip(linhas, psi_novo):
+        if linha["valido"]:
+            linha["psi_rad"] = float(p)
+    for i, t in enumerate(trechos):
+        if t["fonte"] == "continuidade":
+            if i == 0:
                 print(f"  aviso: k={t['k_inicio']}–{t['k_fim']}: robô quase parado, frente não decidida "
                       "(use --psi-inicial)")
+            else:
+                print(f"  aviso: k={t['k_inicio']}–{t['k_fim']}: robô quase parado depois de uma lacuna; "
+                      "frente mantida pela continuidade com o trecho anterior")
+    print(f"  frente: {resumo_trechos(trechos)}")
 
     df = io_csv.salvar(linhas, caminho_csv(video))
     print(f"{video}: {len(df)} quadros, {df['valido'].mean():.1%} válidos, "
           f"{1000 * np.mean(tempos):.1f} ms/quadro -> {caminho_csv(video)}")
     return df
+
+
+def resumo_trechos(trechos: list[dict]) -> str:
+    """Uma linha para o log e o relatório, ex.: "1 trecho (movimento: 1)"."""
+    if not trechos:
+        return "nenhum trecho válido"
+    fontes = {}
+    for t in trechos:
+        fontes[t["fonte"]] = fontes.get(t["fonte"], 0) + 1
+    partes = ", ".join(f"{f}: {n}" for f, n in fontes.items())
+    return f"{len(trechos)} trecho{'s' if len(trechos) > 1 else ''} ({partes})"
 
 
 if __name__ == "__main__":
@@ -95,6 +115,6 @@ if __name__ == "__main__":
     ap.add_argument("--H", default="data/H.txt", help="matriz 3×3 mundo(mm) -> imagem(px)")
     ap.add_argument("--max-quadros", type=int, default=None)
     ap.add_argument("--psi-inicial", type=float, default=None,
-                    help="frente do robô no 1º quadro (rad); sem ele, a frente sai do sentido do movimento")
+                    help="frente do robô no 1º quadro (rad), vale para o 1º trecho; sem ele, e nos trechos depois de lacunas longas, a frente sai do sentido do movimento")
     a = ap.parse_args()
     processar(a.video, np.loadtxt(a.H), a.max_quadros, a.psi_inicial)

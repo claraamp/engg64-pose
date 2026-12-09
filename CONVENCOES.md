@@ -13,7 +13,7 @@ Este arquivo e o `src/convencoes.py` são o contrato entre os módulos. O `.py` 
 | Homografia | `s[u, v, 1]ᵀ = H_L · [XW, YW, 1]ᵀ` (Eq. 2), de mundo (mm, ZW = 0) para imagem **original** (px). A pose usa H_L⁻¹ (Eqs. 4–6). H_L (Eq. 3) está em `data/H.txt`. A H_L é afim (última linha [0 0 1]), então s = 1 sempre; o código normaliza mesmo assim, como manda a Eq. 4 |
 | Pré-condição da H_L | Só vale para o quadro em paisagem, 3840 × 2160, como o enunciado define. Se o quadro lido tiver outro tamanho ou vier girado (o OpenCV pode aplicar o metadado de rotação do vídeo), a H_L não se aplica |
 | Eixos do mundo | Origem sob a câmera, perto do centro da imagem (px 1952,6; 1081,8). +XW aponta para **cima** na imagem (−v) e +YW para a **esquerda** (−u). Escalas diferentes nos dois eixos: **1,099 mm/px em u** (ao longo de YW) e **1,083 mm/px em v** (ao longo de XW), 1,5% de diferença. Distância em pixels não se converte com um fator único: use sempre a H_L. Os sinais de θI e ψ são opostos: um giro horário na tela aumenta θI e diminui ψ (ψ ≈ −90° − θI, mód. 180°: a relação não resolve a ambiguidade). Por causa das duas escalas, a diferença chega a 0,42° |
-| ψ | Frente do robô a partir de +XW, em (−π, π], com a ambiguidade de 180° já resolvida. Frente = lado da barra preta do sensor, o sentido em que o robô anda: sem `--psi-inicial`, o `main.py` decide pelo movimento (`pose.orientar_pelo_movimento`). Para plotar, `np.unwrap` |
+| ψ | Frente do robô a partir de +XW, em (−π, π], com a ambiguidade de 180° já resolvida. Frente = lado da barra preta do sensor, o sentido em que o robô anda. A frente é decidida por trecho (quadros válidos separados por mais de `LACUNA_MAX_QUADROS` = 15 inválidos): pelo movimento (`pose.orientar_pelo_movimento`), menos no 1º trecho quando há `--psi-inicial`; dentro do trecho, pela continuidade (`pose.resolver_ambiguidade`). Para plotar, `graficos.psi_continuo_graus` (unwrap por trecho, NaN nas lacunas) |
 | Unidades | mm e rad nos arquivos; graus só nos rótulos dos gráficos |
 
 ## CSV de saída (um por vídeo, `results/<video>_pose.csv`)
@@ -54,6 +54,11 @@ pose.pose_imagem(mascara_marcador)               -> (uc, vc, thetaI)   uc, vc j�
 pose.pose_mundo(uc, vc, thetaI, H)               -> (XW, YW, psi)      psi ainda ambíguo
 pose.resolver_ambiguidade(psi, psi_anterior)     -> psi
 pose.orientar_pelo_movimento(k, XW, YW, psi)     -> (psi, trechos)    frente pelo sentido do movimento, depois do laço
+pose.dividir_trechos(k, valido)                  -> [índices]          trechos separados por lacunas longas
+pose.frente_por_trecho(k, XW, YW, psi, psi_inicial_dado) -> (psi, trechos) frente por trecho (fonte: psi_inicial/movimento/continuidade)
+avaliacao.saltos_psi(df)                         -> DataFrame          saltos |Δψ| > 90° dentro de um trecho (esperado: nenhum)
+avaliacao.erro_psi(df, gt)                       -> dict               erro de ψ vs ground truth: n, mediana, máx, frente trocada
+graficos.psi_continuo_graus(df)                  -> array (graus)      ψ desenrolado por trecho, NaN nos inválidos
 overlay.desenhar_overlay(quadro, mascara, elipse, pose, k) -> cópia do quadro com a sobreposição
 rotular_gt.carregar_gt(caminho)                  -> DataFrame do ground truth (COLUNAS_GT)
 ```

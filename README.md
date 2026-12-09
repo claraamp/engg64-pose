@@ -25,6 +25,7 @@ src/
   comparar_segmentacao.py  compara as segmentações e justifica o LIMIAR_VERMELHO
   avaliar_selecao.py  mede a seleção do marcador: válidos, ground truth e cruz na máscara
   avaliar_morfologia.py  mede a limpeza morfológica e a forma dos componentes
+  avaliar_psi.py   continuidade de ψ nos CSVs: saltos > 90° e erro contra o ground truth
 tests/             testes das convenções (pytest)
 docs/              registro dos resultados e das escolhas (escala.md, segmentacao.md, morfologia.md, selecao.md)
 notebooks/         notebook para rodar no Colab
