@@ -270,3 +270,40 @@ def resolver_ambiguidade(psi: float, psi_anterior: float | None, psi_inicial: fl
     candidatos = np.array([psi, psi + np.pi])
     dist = np.abs(wrap_pi(candidatos - ref))
     return float(wrap_pi(candidatos[np.argmin(dist)]))
+
+
+def frente_por_trecho(k, XW, YW, psi, psi_inicial_dado: bool = False):
+    """Frente de cada trecho (etapa 5: "identificação inicial da frente").
+
+    Recebe o ψ que a continuidade (resolver_ambiguidade(), no laço do main.py)
+    já deixou coerente quadro a quadro e decide a frente de cada trecho
+    (dividir_trechos()): pela votação da orientar_pelo_movimento(); no 1º
+    trecho, pelo --psi-inicial se ele foi dado (`psi_inicial_dado`); e, num
+    trecho com o robô quase parado (invertido = None), pela continuidade
+    através da lacuna, já com a correção do trecho anterior (se a votação
+    virou o anterior, este vira junto, porque o laço calculou a continuidade
+    contra o ψ antes da virada). No 1º trecho parado sem --psi-inicial, fica o
+    ψ como veio.
+
+    Entrada: arrays do mesmo tamanho, NaN nos inválidos (como na
+    orientar_pelo_movimento()). Saída: (psi corrigido, trechos), em que cada
+    trecho é o dict da orientar_pelo_movimento() mais "fonte" =
+    "psi_inicial", "movimento" ou "continuidade".
+    """
+    P = np.asarray(psi, dtype=float)
+    k = np.asarray(k, dtype=int)
+    saida = P.copy()
+    _, trechos = orientar_pelo_movimento(k, XW, YW, P)
+    virou_anterior = False
+    for i, t in enumerate(trechos):
+        if i == 0 and psi_inicial_dado:
+            t["fonte"], virou = "psi_inicial", False
+        elif t["invertido"] is not None:
+            t["fonte"], virou = "movimento", t["invertido"]
+        else:
+            t["fonte"], virou = "continuidade", (virou_anterior if i > 0 else False)
+        if virou:
+            no_trecho = (k >= t["k_inicio"]) & (k <= t["k_fim"]) & np.isfinite(P)
+            saida[no_trecho] = wrap_pi(P[no_trecho] + np.pi)
+        virou_anterior = virou
+    return saida, trechos

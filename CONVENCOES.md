@@ -55,7 +55,7 @@ pose.pose_mundo(uc, vc, thetaI, H)               -> (XW, YW, psi)      psi ainda
 pose.resolver_ambiguidade(psi, psi_anterior)     -> psi
 pose.orientar_pelo_movimento(k, XW, YW, psi)     -> (psi, trechos)    frente pelo sentido do movimento, depois do laço
 pose.dividir_trechos(k, valido)                  -> [índices]          trechos separados por lacunas longas
-main.frente_orientada(linhas, psi_inicial)       -> trechos           aplica a frente por trecho (fonte: psi_inicial/movimento/continuidade)
+pose.frente_por_trecho(k, XW, YW, psi, psi_inicial_dado) -> (psi, trechos) frente por trecho (fonte: psi_inicial/movimento/continuidade)
 avaliacao.saltos_psi(df)                         -> DataFrame          saltos |Δψ| > 90° dentro de um trecho (esperado: nenhum)
 avaliacao.erro_psi(df, gt)                       -> dict               erro de ψ vs ground truth: n, mediana, máx, frente trocada
 graficos.psi_continuo_graus(df)                  -> array (graus)      ψ desenrolado por trecho, NaN nos inválidos
