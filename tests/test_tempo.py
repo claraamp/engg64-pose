@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import cv2  # noqa: E402
 
+import avaliacao  # noqa: E402
 import io_csv  # noqa: E402
 import main  # noqa: E402
 from convencoes import fps_medido  # noqa: E402
@@ -66,3 +67,5 @@ def test_processar_usa_fps_medido(video_sintetico, tmp_path, monkeypatch):
     assert (df["valido"] == 0).all()
     assert df["t_s"].to_numpy() == pytest.approx(np.arange(N_QUADROS) / FPS, abs=1e-6)
     io_csv.carregar(os.path.join("results", "sintetico_pose.csv"))
+    tempos = avaliacao.carregar_tempos(os.path.join("results", "sintetico_tempos.csv"))
+    assert list(tempos["k"]) == list(range(N_QUADROS)) and (tempos["tempo_s"] > 0).all()

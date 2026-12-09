@@ -129,14 +129,49 @@ def test_ficticio_tem_os_defeitos_postos_de_proposito(ficticio):
     assert r["quadros"] == 900
     assert r["trechos"] == 2                              # a LACUNA separa dois trechos
     assert r["maior_lacuna"] >= csv_ficticio.LACUNA[1] - csv_ficticio.LACUNA[0] + 1
+    assert r["saltos_psi"] == 0
     assert r["incorretas"] == 2                           # 195 e 615 estão na amostra; 250 não
     assert r["falsos_positivos"] == 1                     # QUADRO_CORTADO
     assert r["erro_px_mediana"] < 5                       # só ruído nas seleções corretas
     assert r["psi_frente_trocada"] == 0
     assert r["psi_mediana_graus"] < 3
-    assert 25 < r["media_ms"] < 40
+    assert r["psi_max_graus"] < 10                        # sem os quadros da cruz (seriam ~50°)
+    assert r["psi_n"] == r["amostra"] - r["incorretas_amostra"]
+    assert 25 < r["tempo_media_ms"] < 40 and r["tempo_n"] == 900
     assert r["limite_incorretas"] > r["taxa_incorretas"]
     assert avaliacao.saltos_psi(df).empty
+
+
+def test_amostra_so_com_quadros_sistematicos():
+    # k = 0 e 1 sistemáticos e corretos; k = 2 caso difícil e incorreto
+    df = _df([1, 1, 1], uc=[1000, 1000, 1100])
+    gt = _gt([0, 1, 2], [1, 1, 1])
+    gt.loc[2, "origem"] = "caso_dificil"
+    r = avaliacao.resumo(df, gt)
+    assert r["incorretas"] == 1                           # conta em todos os rotulados
+    assert r["amostra"] == 2 and r["incorretas_amostra"] == 0
+    assert r["limite_incorretas"] == pytest.approx(1 - 0.05 ** (1 / 2))
+
+
+def test_amostra_nao_conta_perdidos_nem_cortados():
+    df = _df([1, 0, 1])
+    gt = _gt([0, 1, 2], [1, 1, 0])                        # k = 1 perdido, k = 2 cortado
+    r = avaliacao.resumo(df, gt)
+    assert (r["amostra"], r["perdidas"], r["falsos_positivos"]) == (1, 1, 1)
+
+
+def test_resumo_geral_soma_os_videos(ficticio):
+    df, gt, tempos = ficticio
+    um = avaliacao.resumo(df, gt, tempos)
+    todos = avaliacao.resumo_geral([(df, gt, tempos), (df, gt, tempos)])
+    assert todos["video"] == "todos"
+    for chave in ("quadros", "validos", "trechos", "incorretas", "amostra", "perdidas", "saltos_psi", "tempo_n"):
+        assert todos[chave] == 2 * um[chave]
+    assert todos["maior_lacuna"] == um["maior_lacuna"]
+    assert todos["limite_incorretas"] < um["limite_incorretas"]   # amostra maior, limite menor
+    assert todos["erro_px_mediana"] == pytest.approx(um["erro_px_mediana"])
+    sem_gt = avaliacao.resumo_geral([(df, None, None)])
+    assert "amostra" not in sem_gt and "tempo_n" not in sem_gt
 
 
 def test_ficticio_segue_a_trajetoria_verdadeira(ficticio):
@@ -206,6 +241,15 @@ def test_psi_do_gt_cai_na_curva_desenrolada(ficticio):
 
 # --- script ---------------------------------------------------------------------
 
+def test_tabela_tem_linha_todos_com_mais_de_um_video(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    csv_ficticio.gerar()
+    resumos = metricas_graficos.avaliar_todos(["ficticio", "ficticio"], None)
+    assert [r["video"] for r in resumos] == ["ficticio", "ficticio", "todos"]
+    assert resumos[2]["amostra"] == 2 * resumos[0]["amostra"]
+    assert len(metricas_graficos.avaliar_todos(["ficticio"], None)) == 1
+
+
 def test_tabela_markdown():
     t = metricas_graficos.tabela_markdown([{"video": "v1", "quadros": 10, "taxa_validos": 0.987}])
     linha = t.splitlines()[2]
@@ -217,7 +261,7 @@ def test_script_no_ficticio(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     csv_ficticio.gerar()
     r = metricas_graficos.avaliar("ficticio", str(tmp_path / "fig"))
-    assert r["incorretas"] == 2 and "media_ms" in r
+    assert r["incorretas"] == 2 and "tempo_media_ms" in r
     saida = capsys.readouterr().out
     assert "k=195: incorreta" in saida and "k=615: incorreta" in saida
     assert len(os.listdir(tmp_path / "fig")) == 2 * len(graficos.FIGURAS)

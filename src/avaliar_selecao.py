@@ -143,26 +143,24 @@ def tabela_pipeline(df: pd.DataFrame) -> str:
 
 
 def tabela_gt(df: pd.DataFrame, pasta_gt: str = PASTA_GT) -> str:
+    """Contra o ground truth, com a mesma conta do avaliacao.comparar_com_gt()."""
+    import avaliacao
     import rotular_gt
     linhas = ["| Vídeo | Quadros rotulados (visíveis) | Válidos | Erro do centroide (px): mediana / máx "
               "| Seleções incorretas (> 20 px) |",
               "|---|---|---|---|---|"]
-    x = df[df.limiar == segmentacao.LIMIAR_VERMELHO].set_index(["video", "k"])
-    for video in x.index.get_level_values(0).unique():
+    x = df[df.limiar == segmentacao.LIMIAR_VERMELHO]
+    for video, v in x.groupby("video", sort=False):
         caminho = os.path.join(pasta_gt, f"{video}_gt.csv")
         if not os.path.exists(caminho):
             continue
-        gt = rotular_gt.carregar_gt(caminho)
-        gt = gt[gt.visivel == 1].set_index("k")
-        comuns = [k for k in gt.index if (video, k) in x.index]
-        if not comuns:
+        c = avaliacao.comparar_com_gt(v, rotular_gt.carregar_gt(caminho), TOL_PX)
+        c = c[c.visivel == 1]
+        if c.empty:
             continue
-        p = x.loc[[(video, k) for k in comuns]]
-        g = gt.loc[comuns]
-        erro = np.hypot(p.uc_px.values - g.uc_px.values, p.vc_px.values - g.vc_px.values)
-        validos = p.valido.values == 1
-        linhas.append(f"| {video} | {len(comuns)} | {validos.sum()} "
-                      f"| {np.nanmedian(erro):.2f} / {np.nanmax(erro):.2f} | {int((erro[validos] > TOL_PX).sum())} |")
+        erro = c.erro_px[c.situacao.isin(["correta", "incorreta"])]
+        linhas.append(f"| {video} | {len(c)} | {int(c.valido.sum())} "
+                      f"| {erro.median():.2f} / {erro.max():.2f} | {int((c.situacao == 'incorreta').sum())} |")
     return "\n".join(linhas)
 
 

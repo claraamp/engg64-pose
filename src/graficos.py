@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+import avaliacao
 import pose
 
 
@@ -216,17 +217,13 @@ def validade(df: pd.DataFrame, lacuna_max: int = pose.LACUNA_MAX_QUADROS):
         fig, ax = plt.subplots(figsize=(LARGURA_POL, 1.1))
         meio = np.median(np.diff(t)) / 2 if len(t) > 1 else 0.5
         ax.fill_between(t, 0, valido.astype(float), step="mid", color=COR_PIPELINE, linewidth=0)
-        k = df["k"].to_numpy()
-        inicio = None
-        for i in range(len(k) + 1):
-            if i < len(k) and not valido[i]:
-                inicio = i if inicio is None else inicio
-                continue
-            if inicio is not None and i - inicio > lacuna_max:
-                ax.axvspan(t[inicio] - meio, t[i - 1] + meio, color=COR_NEUTRA, alpha=0.25, linewidth=0)
-                ax.text((t[inicio] + t[i - 1]) / 2, 1.08, f"{i - inicio} q.", ha="center",
-                        va="bottom", fontsize=FONTE_PT - 1)
-            inicio = None
+        posicao = {int(kk): i for i, kk in enumerate(df["k"].to_numpy())}
+        for lac in avaliacao.lacunas(df).itertuples():
+            if lac.n_quadros > lacuna_max:
+                a, b = t[posicao[lac.k_inicio]], t[posicao[lac.k_fim]]
+                ax.axvspan(a - meio, b + meio, color=COR_NEUTRA, alpha=0.25, linewidth=0)
+                ax.text((a + b) / 2, 1.08, f"{lac.n_quadros} q.", ha="center", va="bottom",
+                        fontsize=FONTE_PT - 1)
         ax.set_ylim(0, 1.35)
         ax.set_yticks([0, 1], ["inválido", "válido"])
         ax.grid(False)

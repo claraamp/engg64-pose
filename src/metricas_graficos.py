@@ -8,8 +8,10 @@ Uso:
 Para cada vídeo, lê results/<video>_pose.csv e, se existirem, o ground truth
 (data/ground_truth/<video>_gt.csv, ou results/<video>_gt.csv para o fictício)
 e os tempos por quadro (results/<video>_tempos.csv). Imprime uma tabela em
-Markdown e os quadros com seleção incorreta, grava a tabela em
-results/metricas.csv e as figuras em results/figuras/ (graficos.salvar_figuras).
+Markdown (com uma linha "todos" quando há mais de um vídeo: é dela que sai o
+limite da taxa de seleções incorretas que o relatório cita) e os quadros com
+seleção incorreta. Grava a tabela em results/metricas.csv e as figuras em
+results/figuras/ (graficos.salvar_figuras).
 """
 
 from __future__ import annotations
@@ -38,15 +40,17 @@ COLUNAS_TABELA = [
     ("taxa_validos", "Válidos", "{:.1%}"),
     ("trechos", "Trechos", "{}"),
     ("maior_lacuna", "Maior lacuna (q.)", "{}"),
+    ("saltos_psi", "Saltos ψ > 90°", "{}"),
     ("incorretas", "Seleções incorretas", "{}"),
-    ("comparados", "Comparados (GT)", "{}"),
+    ("amostra", "Amostra sistemática", "{}"),
     ("limite_incorretas", "Taxa máx. (95%)", "{:.1%}"),
     ("perdidas", "Perdidos", "{}"),
     ("falsos_positivos", "Falsos positivos", "{}"),
     ("erro_px_mediana", "Erro centroide, mediana (px)", "{:.1f}"),
     ("psi_mediana_graus", "Erro ψ, mediana (°)", "{:.1f}"),
-    ("media_ms", "Tempo médio (ms/quadro)", "{:.1f}"),
-    ("p95_ms", "Tempo p95 (ms)", "{:.1f}"),
+    ("psi_frente_trocada", "Frente trocada", "{}"),
+    ("tempo_media_ms", "Tempo médio (ms/quadro)", "{:.1f}"),
+    ("tempo_p95_ms", "Tempo p95 (ms)", "{:.1f}"),
 ]
 
 
@@ -58,14 +62,22 @@ def caminho_gt(video: str) -> str | None:
     return None
 
 
-def avaliar(video: str, pasta_figuras: str | None = "results/figuras") -> dict:
-    """Resumo de um vídeo (avaliacao.resumo) e, se pasta_figuras, as figuras."""
+def carregar(video: str):
+    """(df, ground_truth ou None, tempos_s ou None) de um vídeo, dos arquivos em results/ e data/."""
     df = io_csv.carregar(caminho_csv(video))
     c_gt = caminho_gt(video)
     gt = rotular_gt.carregar_gt(c_gt) if c_gt else None
     c_t = avaliacao.caminho_tempos(video)
-    tempos = avaliacao.carregar_tempos(c_t)["tempo_s"] if os.path.exists(c_t) else None
-    r = avaliacao.resumo(df, gt, tempos)
+    tempos = avaliacao.carregar_tempos(c_t)["tempo_s"].to_numpy() if os.path.exists(c_t) else None
+    return df, gt, tempos
+
+
+def avaliar(video: str, pasta_figuras: str | None = "results/figuras") -> dict:
+    """Resumo de um vídeo (avaliacao.resumo) e, se pasta_figuras, as figuras.
+
+    Imprime os quadros com seleção incorreta ou falso positivo.
+    """
+    df, gt, tempos = carregar(video)
     if gt is not None:
         c = avaliacao.comparar_com_gt(df, gt)
         for _, s in c[c["situacao"].isin(["incorreta", "falso_positivo"])].iterrows():
@@ -75,7 +87,15 @@ def avaliar(video: str, pasta_figuras: str | None = "results/figuras") -> dict:
         for caminho in graficos.salvar_figuras(df, pasta_figuras, gt):
             if caminho.endswith(".png"):
                 print(f"  -> {caminho}")
-    return r
+    return avaliacao.resumo(df, gt, tempos)
+
+
+def avaliar_todos(videos: list[str], pasta_figuras: str | None = "results/figuras") -> list[dict]:
+    """Uma linha por vídeo e, com mais de um, a linha "todos" (avaliacao.resumo_geral)."""
+    resumos = [avaliar(v, pasta_figuras) for v in videos]
+    if len(videos) > 1:
+        resumos.append(avaliacao.resumo_geral([carregar(v) for v in videos]))
+    return resumos
 
 
 def tabela_markdown(resumos: list[dict]) -> str:
@@ -98,7 +118,7 @@ if __name__ == "__main__":
     ap.add_argument("--pasta", default="results/figuras", help="pasta das figuras")
     ap.add_argument("--sem-figuras", action="store_true", help="só a tabela")
     a = ap.parse_args()
-    resumos = [avaliar(v, None if a.sem_figuras else a.pasta) for v in a.videos]
+    resumos = avaliar_todos(a.videos, None if a.sem_figuras else a.pasta)
     os.makedirs(os.path.dirname(CAMINHO_TABELA), exist_ok=True)
     pd.DataFrame(resumos).to_csv(CAMINHO_TABELA, index=False, float_format="%.6f")
     print()

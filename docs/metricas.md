@@ -8,7 +8,7 @@ python src/metricas_graficos.py ficticio
 python src/metricas_graficos.py video1 video2  # depois do main.py
 ```
 
-O script imprime a tabela em Markdown, lista os quadros com seleção incorreta ou falso positivo, grava a tabela completa em `results/metricas.csv` e as figuras em `results/figuras/<video>_<figura>.png` e `.pdf`. O PDF é o que vai para o Overleaf, porque é vetorial.
+O script imprime a tabela em Markdown (com uma linha "todos" quando há mais de um vídeo), lista os quadros com seleção incorreta ou falso positivo, grava a tabela completa em `results/metricas.csv` e as figuras em `results/figuras/<video>_<figura>.png` e `.pdf`. O PDF é o que vai para o Overleaf, porque é vetorial.
 
 ## Métricas
 
@@ -16,25 +16,24 @@ O script imprime a tabela em Markdown, lista os quadros com seleção incorreta 
 |---|---|---|
 | Taxa de válidos | Fração dos quadros com `valido` = 1. | `taxa_validos` |
 | Lacunas | Sequências de quadros inválidos. A maior, em quadros, vai na tabela. Uma lacuna com mais de 15 quadros (`pose.LACUNA_MAX_QUADROS`) separa trechos. | `lacunas` |
-| Seleções incorretas | Quadros com o marcador visível no ground truth e válidos no pipeline, mas com o centroide a mais de 20 px do clicado (`TOL_SELECAO_PX`). | `selecoes_incorretas` |
-| Taxa máx. (95%) | Limite superior unilateral de Clopper–Pearson da taxa de seleções incorretas, dada a amostra. Com 0 erros, é 1 − 0,05^(1/n): 8,4% com n = 34. | `limite_superior_taxa` |
+| Seleções incorretas | Quadros com o marcador visível no ground truth e válidos no pipeline, mas com o centroide a mais de 20 px do clicado (`TOL_SELECAO_PX`). Conta todos os quadros rotulados, inclusive os casos difíceis. | `selecoes_incorretas` |
+| Amostra sistemática | Quadros da amostra sistemática (`origem` = `sistematica`) com o marcador visível no ground truth e válidos no pipeline, isto é, seleções corretas + incorretas. É o n da taxa máxima. | `resumo` |
+| Taxa máx. (95%) | Limite superior unilateral de Clopper–Pearson da taxa de seleções incorretas, calculado sobre a amostra sistemática. Com 0 erros, é 1 − 0,05^(1/n). | `limite_superior_taxa` |
 | Perdidos | Marcador visível no ground truth, quadro inválido no pipeline. | `comparar_com_gt` |
 | Falsos positivos | Marcador cortado ou encoberto no ground truth (`visivel` = 0), mas o pipeline aceitou um componente. | `comparar_com_gt` |
 | Erro do centroide | Distância (px) entre o centroide do pipeline e o clicado, só nas seleções corretas. Mede a precisão quando o marcador certo foi escolhido. | `comparar_com_gt` |
-| Erro de ψ | \|ψ − ψ_GT\| em graus: mediana, máximo e quadros com a frente trocada (> 90°). | `erro_psi` (Clara, #12) |
-| Tempo por quadro | Média, mediana, p95 e máximo em ms, e quadros/s. A média é a métrica pedida. A mediana e o p95 mostram se ela é puxada por poucos quadros lentos: o 1º quadro paga a inicialização. | `tempo_por_quadro` |
+| Erro de ψ | \|ψ − ψ_GT\| em graus, também só nas seleções corretas: mediana, máximo e quadros com a frente trocada (> 90°). Num quadro em que o pipeline pegou a cruz, o erro de ψ não diz nada sobre a orientação. | `comparar_com_gt` |
+| Saltos de ψ | \|Δψ\| > 90° entre quadros válidos vizinhos do mesmo trecho: frente trocada no meio do trecho. Esperado: nenhum. | `saltos_psi` (Clara, #12) |
+| Tempo por quadro | Média, mediana, p95 e máximo em ms, e quadros/s, do processamento sem a decodificação do vídeo. A média é a métrica pedida. A mediana e o p95 mostram se ela é puxada por poucos quadros lentos: o 1º quadro paga a inicialização. | `tempo_por_quadro` |
 
 **Por que 20 px.** São ~22 mm no piso: ~10× a diferença típica entre pipeline e ground truth (1,7 px em mediana, `docs/ground_truth.md`) e bem menos que o eixo maior do marcador (~130 px). Um centroide mais longe que isso não é ruído da segmentação: é outro objeto (a cruz do piso, um reflexo) ou só um pedaço do marcador.
 
-**Por que a taxa máxima.** O ground truth é uma amostra (34 quadros sistemáticos). "0 seleções incorretas em 34" não quer dizer taxa zero; quer dizer que, com 95% de confiança, a taxa fica abaixo de 8,4%. É esse número que o relatório pode afirmar.
+**Por que a taxa máxima.** O ground truth é uma amostra. "0 seleções incorretas em 34" não quer dizer taxa zero; quer dizer que, com 95% de confiança, a taxa fica abaixo de 8,4%. É esse número que o relatório pode afirmar. Três cuidados na conta:
+- Só entram os quadros sistemáticos (k = 15 + 30n). Os casos difíceis foram escolhidos a dedo, e o limite só vale para uma amostra sem escolha. Eles continuam na contagem de seleções incorretas.
+- O n é o da amostra, ou seja, só seleções corretas + incorretas. Um quadro perdido ou com o marcador cortado não testa a seleção. Por isso os 8,4% valem com 34 quadros na amostra; se algum for perdido, o n cai e o limite sobe.
+- Por vídeo, a amostra é pequena (22 e 12 quadros: 12,7% e 22,1%). O número do relatório é o da linha "todos" (`avaliacao.resumo_geral`), que soma os dois vídeos antes da conta: 34 quadros, 8,4%.
 
-**Tempo por quadro.** Fica num arquivo à parte, `results/<video>_tempos.csv` (`k,tempo_s`), para não mexer no CSV de pose, que é o formato combinado. O `main.py` já mede o tempo de cada quadro (lista `tempos`), mas hoje só imprime a média. Gravar o arquivo é uma linha depois do `io_csv.salvar()`:
-
-```python
-avaliacao.salvar_tempos(tempos, avaliacao.caminho_tempos(video))
-```
-
-Essa linha fica para depois que os PRs #12 e #13 entrarem, porque os dois mexem no `main.py`. Sem o arquivo, o script deixa as colunas de tempo vazias.
+**Tempo por quadro.** O `main.py` grava `results/<video>_tempos.csv` (`k,tempo_s`) ao lado do CSV de pose, que não ganha coluna porque o formato dele é o combinado. O tempo cobre da redução da imagem à pose no mundo; a leitura do quadro (decodificação do vídeo 4K) fica de fora, porque depende do codec e não do método. Sem o arquivo, o script deixa as colunas de tempo vazias.
 
 ## Figuras
 
@@ -61,10 +60,22 @@ O `csv_ficticio.py` gera um "8" no piso (~8,5 m por volta, ~0,35 m/s, sempre par
 
 Resultado (`python src/metricas_graficos.py ficticio`):
 
-| Vídeo | Quadros | Válidos | Trechos | Maior lacuna (q.) | Seleções incorretas | Comparados (GT) | Taxa máx. (95%) | Perdidos | Falsos positivos | Erro centroide, mediana (px) | Erro ψ, mediana (°) | Tempo médio (ms/quadro) | Tempo p95 (ms) |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ficticio | 900 | 93,7% | 2 | 31 | 2 | 28 | 20,8% | 0 | 1 | 1,8 | 0,9 | 30,3 | 38,4 |
+| Vídeo | Quadros | Válidos | Trechos | Maior lacuna (q.) | Saltos ψ > 90° | Seleções incorretas | Amostra sistemática | Taxa máx. (95%) | Perdidos | Falsos positivos | Erro centroide, mediana (px) | Erro ψ, mediana (°) | Frente trocada | Tempo médio (ms/quadro) | Tempo p95 (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ficticio | 900 | 93,7% | 2 | 31 | 0 | 2 | 28 | 20,8% | 0 | 1 | 1,8 | 0,9 | 0 | 30,3 | 38,4 |
 
 O caso de k = 250 mostra o limite da amostra: um erro fora dos quadros rotulados não entra na contagem. Por isso o relatório deve dar a taxa máxima, e não só o número de erros. Na figura, as três seleções da cruz aparecem como picos em direção à origem.
 
 Os testes (`tests/test_metricas.py`) conferem cada linha dessa tabela de defeitos, além das funções isoladas com casos feitos à mão.
+
+## Resultados nos vídeos
+
+`python src/main.py` nos dois vídeos e depois `python src/metricas_graficos.py video1 video2`:
+
+| Vídeo | Quadros | Válidos | Trechos | Maior lacuna (q.) | Saltos ψ > 90° | Seleções incorretas | Amostra sistemática | Taxa máx. (95%) | Perdidos | Falsos positivos | Erro centroide, mediana (px) | Erro ψ, mediana (°) | Frente trocada | Tempo médio (ms/quadro) | Tempo p95 (ms) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| video1 | 675 | 100,0% | 1 | 0 | 0 | 0 | 22 | 12,7% | 0 | 0 | 1,8 | 2,1 | 0 | 28,4 | 37,5 |
+| video2 | 360 | 100,0% | 1 | 0 | 0 | 0 | 12 | 22,1% | 0 | 0 | 1,2 | 0,8 | 0 | 26,8 | 34,6 |
+| todos | 1035 | 100,0% | 2 | 0 | 0 | 0 | 34 | 8,4% | 0 | 0 | 1,7 | 1,5 | 0 | 27,9 | 36,5 |
+
+Os tempos são desta máquina (nuvem, CPU) e variam de uma execução para outra em alguns ms; para o relatório, rodar na máquina que for citada.

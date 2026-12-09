@@ -15,6 +15,7 @@ import time
 import cv2
 import numpy as np
 
+import avaliacao
 import io_csv
 import pose
 import segmentacao
@@ -93,6 +94,10 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
     print(f"  frente: {resumo_trechos(trechos)}")
 
     df = io_csv.salvar(linhas, caminho_csv(video))
+    # tempo de processamento por quadro (sem a decodificação do vídeo), ao lado
+    # do CSV: o formato do CSV de pose é o do enunciado e não ganha coluna
+    avaliacao.salvar_tempos(tempos, os.path.join(os.path.dirname(caminho_csv(video)), f"{video}_tempos.csv"),
+                            k=[l["k"] for l in linhas])
     print(f"{video}: {len(df)} quadros, {df['valido'].mean():.1%} válidos, "
           f"{1000 * np.mean(tempos):.1f} ms/quadro -> {caminho_csv(video)}")
     return df
