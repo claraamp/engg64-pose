@@ -115,25 +115,62 @@ def pose_imagem(mascara: np.ndarray, escala: float = ESCALA) -> tuple[float, flo
     return float(uc), float(vc), e.theta
 
 
+# Distância ℓ (px da imagem original) do 2º ponto ao centroide, na direção θI
+# (Eq. 5). O enunciado só exige ℓ > 0. Como a H_L é afim (última linha
+# [0 0 1]), ela leva o vetor ℓ·(cos θI, sin θI) para um vetor de mesma direção
+# no mundo para qualquer ℓ, então ψ não depende de ℓ (testado com 1, 50 e
+# 1000 px: diferença < 1e-12 rad). 50 px deixa o 2º ponto dentro do marcador
+# (134–148 px de comprimento em 3840×2160 no ground truth), o que só faria
+# diferença com uma H projetiva.
+L_PX = 50.0
+
+
 def imagem_para_mundo(u, v, H: np.ndarray):
-    """Ponto(s) da imagem original -> plano do chão (mm), via H⁻¹ e normalização."""
+    """Ponto(s) da imagem original -> plano do chão, pela H_L⁻¹ (Eqs. 4 e 5).
+
+    Entrada: u, v em px na resolução ORIGINAL 3840×2160 (escalares ou arrays
+    do mesmo tamanho); H = H_L (mundo -> imagem, Eq. 2).
+    Saída: (XW, YW) em mm, arrays.
+    """
     Hinv = np.linalg.inv(H)
-    p = Hinv @ np.vstack([np.atleast_1d(u), np.atleast_1d(v), np.ones(np.size(u))])
-    return p[0] / p[2], p[1] / p[2]
+    p = np.vstack([np.atleast_1d(u), np.atleast_1d(v), np.ones(np.size(u))])  # p̃ = [u v 1]ᵀ
+    P = Hinv @ p                                                              # P̃W = H_L⁻¹ p̃
+    return P[0] / P[2], P[1] / P[2]                                           # normalização
 
 
-def pose_mundo(uc: float, vc: float, thetaI: float, H: np.ndarray, d_px: float = 50.0):
+def mundo_para_imagem(XW, YW, H: np.ndarray):
+    """Ponto(s) do piso -> imagem original, pela H_L (Eq. 2). Inversa de imagem_para_mundo().
+
+    Entrada: XW, YW em mm (escalares ou arrays do mesmo tamanho); H = H_L.
+    Saída: (u, v) em px na resolução ORIGINAL 3840×2160, arrays.
+    """
+    P = np.vstack([np.atleast_1d(XW), np.atleast_1d(YW), np.ones(np.size(XW))])  # [XW YW 1]ᵀ
+    p = H @ P                                                                    # s[u v 1]ᵀ = H_L [XW YW 1]ᵀ
+    return p[0] / p[2], p[1] / p[2]                                              # divide por s
+
+
+def pose_mundo(uc: float, vc: float, thetaI: float, H: np.ndarray, l_px: float = L_PX):
     """Etapa 5: (XW, YW) do centroide e ψ por dois pontos (Eqs. 4–6).
 
-    O segundo ponto fica a `d_px` pixels do centroide na direção θI.
-    O ψ devolvido ainda tem ambiguidade de 180° (ver resolver_ambiguidade).
+    Entrada: uc, vc em px na resolução ORIGINAL; thetaI em rad; H = H_L;
+    l_px = ℓ > 0, distância do 2º ponto ao centroide, em px.
+    Saída: (XW, YW) em mm e ψ em rad, (−π, π]. O ψ ainda tem a ambiguidade de
+    180° (o retângulo define um eixo, não uma direção): ver
+    resolver_ambiguidade().
+    Hipótese do plano: (XW, YW) é a posição do MARCADOR levado ao plano do piso
+    (Z = 0) pela H_L, não a do robô no piso. O marcador está a z ≥ 390 mm do
+    piso, então as posições saem ampliadas por h/(h − z) ≥ ~1,19 em torno do
+    ponto sob a câmera; o ψ não muda. Decisão da equipe (#11), ver "Precisão e
+    limitações" em docs/ground_truth.md.
     """
-    # TODO(Clara, até 24/11): conferir com as Eqs. 4–6 do enunciado.
-    u2 = uc + d_px * np.cos(thetaI)
-    v2 = vc + d_px * np.sin(thetaI)
+    if not l_px > 0:
+        raise ValueError(f"ℓ deve ser > 0 (Eq. 5), veio {l_px}")
+    # p̃1 = centroide, p̃2 = centroide + ℓ·(cos θI, sin θI)  (Eq. 5)
+    u2 = uc + l_px * np.cos(thetaI)
+    v2 = vc + l_px * np.sin(thetaI)
     X, Y = imagem_para_mundo([uc, u2], [vc, v2], H)
-    psi = np.arctan2(Y[1] - Y[0], X[1] - X[0])
-    return float(X[0]), float(Y[0]), float(wrap_pi(psi))
+    psi = np.arctan2(Y[1] - Y[0], X[1] - X[0])  # Eq. 6
+    return float(X[0]), float(Y[0]), float(wrap_pi(psi))  # (XW, YW) = ponto 1 (Eq. 4)
 
 
 # Frente pelo movimento (orientar_pelo_movimento). Medido nos dois vídeos, em
@@ -233,3 +270,40 @@ def resolver_ambiguidade(psi: float, psi_anterior: float | None, psi_inicial: fl
     candidatos = np.array([psi, psi + np.pi])
     dist = np.abs(wrap_pi(candidatos - ref))
     return float(wrap_pi(candidatos[np.argmin(dist)]))
+
+
+def frente_por_trecho(k, XW, YW, psi, psi_inicial_dado: bool = False):
+    """Frente de cada trecho (etapa 5: "identificação inicial da frente").
+
+    Recebe o ψ que a continuidade (resolver_ambiguidade(), no laço do main.py)
+    já deixou coerente quadro a quadro e decide a frente de cada trecho
+    (dividir_trechos()): pela votação da orientar_pelo_movimento(); no 1º
+    trecho, pelo --psi-inicial se ele foi dado (`psi_inicial_dado`); e, num
+    trecho com o robô quase parado (invertido = None), pela continuidade
+    através da lacuna, já com a correção do trecho anterior (se a votação
+    virou o anterior, este vira junto, porque o laço calculou a continuidade
+    contra o ψ antes da virada). No 1º trecho parado sem --psi-inicial, fica o
+    ψ como veio.
+
+    Entrada: arrays do mesmo tamanho, NaN nos inválidos (como na
+    orientar_pelo_movimento()). Saída: (psi corrigido, trechos), em que cada
+    trecho é o dict da orientar_pelo_movimento() mais "fonte" =
+    "psi_inicial", "movimento" ou "continuidade".
+    """
+    P = np.asarray(psi, dtype=float)
+    k = np.asarray(k, dtype=int)
+    saida = P.copy()
+    _, trechos = orientar_pelo_movimento(k, XW, YW, P)
+    virou_anterior = False
+    for i, t in enumerate(trechos):
+        if i == 0 and psi_inicial_dado:
+            t["fonte"], virou = "psi_inicial", False
+        elif t["invertido"] is not None:
+            t["fonte"], virou = "movimento", t["invertido"]
+        else:
+            t["fonte"], virou = "continuidade", (virou_anterior if i > 0 else False)
+        if virou:
+            no_trecho = (k >= t["k_inicio"]) & (k <= t["k_fim"]) & np.isfinite(P)
+            saida[no_trecho] = wrap_pi(P[no_trecho] + np.pi)
+        virou_anterior = virou
+    return saida, trechos

@@ -71,8 +71,9 @@ def pipeline_falso(monkeypatch, tmp_path):
     monkeypatch.setattr(main.pose, "pose_imagem", lambda m: pose_imagem(m, 1.0))
     monkeypatch.setattr(main.segmentacao, "reduzir", lambda q, e: q)
     monkeypatch.setattr(main.segmentacao, "segmentar", lambda q: (q[..., 0] > 128).astype(np.uint8) * 255)
-    monkeypatch.setattr(main.segmentacao, "limpar", lambda m: m)
-    monkeypatch.setattr(main.segmentacao, "selecionar_marcador", lambda m, e: (m if m.any() else None, e))
+    monkeypatch.setattr(main.segmentacao, "limpar_e_listar", lambda m: (m, None, None))
+    monkeypatch.setattr(main.segmentacao, "selecionar_marcador",
+                        lambda m, e, listados=None: (m if m.any() else None, e))
     monkeypatch.setattr(main, "caminho_csv", lambda v: str(tmp_path / f"{v}_pose.csv"))
 
 
@@ -102,12 +103,7 @@ def test_psi_inicial_continua_mandando_no_1o_trecho(video_meia_volta, pipeline_f
     assert np.all(_dif_graus(antes["psi_rad"], ESQUERDA) < 1e-6)
 
 
-# --- frente_orientada(): trecho parado depois de uma lacuna ---------------------
-
-def _linhas(k, X, Y, psi):
-    return [{"k": int(a), "valido": int(np.isfinite(p)), "XW_mm": x, "YW_mm": y, "psi_rad": p}
-            for a, x, y, p in zip(k, X, Y, psi)]
-
+# --- pose.frente_por_trecho(): trecho parado depois de uma lacuna -------------
 
 def test_trecho_parado_herda_a_correcao_do_anterior():
     # 1º trecho anda em +XW com ψ invertido (a votação vira); depois de uma
@@ -119,15 +115,31 @@ def test_trecho_parado_herda_a_correcao_do_anterior():
     psi = np.full(100, np.pi)                 # frente certa é 0
     for a in (X, Y, psi):
         a[40:60] = np.nan
-    linhas = _linhas(k, X, Y, psi)
-    trechos = main.frente_orientada(linhas)
+    novo, trechos = pose.frente_por_trecho(k, X, Y, psi)
     assert [t["fonte"] for t in trechos] == ["movimento", "continuidade"]
-    validos = [l["psi_rad"] for l in linhas if l["valido"]]
-    assert np.all(_dif_graus(validos, 0.0) < 1e-9)
+    assert np.isnan(novo[40:60]).all()
+    validos = np.isfinite(novo)
+    assert np.all(_dif_graus(novo[validos], 0.0) < 1e-9)
 
 
-def test_frente_orientada_sem_linhas():
-    assert main.frente_orientada([]) == []
+def test_psi_inicial_dado_nao_deixa_votar_no_1o_trecho():
+    k = np.arange(40)
+    X, Y, psi = 11.0 * k, np.zeros(40), np.full(40, np.pi)    # anda em +XW, ψ contra
+    novo, trechos = pose.frente_por_trecho(k, X, Y, psi, psi_inicial_dado=True)
+    assert trechos[0]["fonte"] == "psi_inicial" and np.allclose(novo, psi)
+
+
+def test_frente_por_trecho_sem_validos():
+    nan = np.full(5, np.nan)
+    novo, trechos = pose.frente_por_trecho(np.arange(5), nan, nan, nan)
+    assert np.isnan(novo).all() and trechos == []
+
+
+def test_resumo_trechos():
+    assert main.resumo_trechos([]) == "nenhum trecho válido"
+    assert main.resumo_trechos([{"fonte": "movimento"}]) == "1 trecho (movimento: 1)"
+    t = [{"fonte": "psi_inicial"}, {"fonte": "movimento"}, {"fonte": "movimento"}]
+    assert main.resumo_trechos(t) == "3 trechos (psi_inicial: 1, movimento: 2)"
 
 
 # --- graficos.psi_continuo_graus ------------------------------------------------

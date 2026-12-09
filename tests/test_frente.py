@@ -122,8 +122,8 @@ def _pipeline_falso(monkeypatch, tmp_path, psi_bruto=None):
     monkeypatch.setattr(main.pose, "pose_imagem", lambda m: pose_imagem(m, 1.0))
     monkeypatch.setattr(main.segmentacao, "reduzir", lambda q, e: q)
     monkeypatch.setattr(main.segmentacao, "segmentar", lambda q: (q[..., 0] > 128).astype(np.uint8) * 255)
-    monkeypatch.setattr(main.segmentacao, "limpar", lambda m: m)
-    monkeypatch.setattr(main.segmentacao, "selecionar_marcador", lambda m, e: (m, e))
+    monkeypatch.setattr(main.segmentacao, "limpar_e_listar", lambda m: (m, None, None))
+    monkeypatch.setattr(main.segmentacao, "selecionar_marcador", lambda m, e, listados=None: (m, e))
     monkeypatch.setattr(main, "caminho_csv", lambda v: str(tmp_path / f"{v}_pose.csv"))
     if psi_bruto is not None:
         def pose_mundo(uc, vc, thetaI, H):
