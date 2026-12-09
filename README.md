@@ -19,13 +19,13 @@ src/
   avaliacao.py     métricas (Amanda)
   rotular_gt.py    ground truth manual do marcador numa amostra de quadros (Amanda)
   graficos.py      figuras do relatório (Amanda)
-  csv_ficticio.py  CSV de mentira no formato certo, para testar métricas e gráficos
+  csv_ficticio.py  CSV, tempos e ground truth de mentira no formato certo, para testar métricas e gráficos
+  metricas_graficos.py  métricas e figuras de cada vídeo: tabela do relatório + results/figuras/ (Amanda)
   inspecionar_videos.py  metadados dos vídeos (fps, quadros, resolução) e quadros de amostra
   escolher_escala.py  medição que justifica a ESCALA (desvio da pose e tempo por escala)
   comparar_segmentacao.py  compara as segmentações e justifica o LIMIAR_VERMELHO
   avaliar_selecao.py  mede a seleção do marcador: válidos, ground truth e cruz na máscara
   avaliar_morfologia.py  mede a limpeza morfológica e a forma dos componentes
-  avaliar_psi.py   continuidade de ψ nos CSVs: saltos > 90° e erro contra o ground truth
 tests/             testes das convenções (pytest)
 docs/              registro dos resultados e das escolhas (escala.md, segmentacao.md, morfologia.md, selecao.md)
 notebooks/         notebook para rodar no Colab
@@ -59,7 +59,7 @@ python src/main.py data/video1.MP4 --H data/H.txt
 
 Use o nome do arquivo exatamente como está em `data/`: os vídeos vêm com extensão `.MP4` maiúscula, e no Linux e no Colab `video1.mp4` não encontra `video1.MP4`.
 
-O CSV sai em `results/<video>_pose.csv`. Para testar gráficos antes do pipeline existir: `python src/csv_ficticio.py`.
+O CSV sai em `results/<video>_pose.csv`. Métricas e figuras de cada vídeo: `python src/metricas_graficos.py video1 video2` (tabela em Markdown na tela e em `results/metricas.csv`, figuras em `results/figuras/`; definições em [docs/metricas.md](docs/metricas.md)). Para testar sem o pipeline: `python src/csv_ficticio.py` e depois `python src/metricas_graficos.py ficticio`.
 
 Ground truth manual (precisa de tela, não roda no Colab): `python src/rotular_gt.py data/video1.MP4`. Clique perto do marcador e, no zoom, na ponta da frente (lado da barra do sensor) e na de trás. Para conferir: `--revisar`. Protocolo em [docs/ground_truth.md](docs/ground_truth.md).
 
