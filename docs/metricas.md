@@ -74,8 +74,8 @@ Os testes (`tests/test_metricas.py`) conferem cada linha dessa tabela de defeito
 
 | Vídeo | Quadros | Válidos | Trechos | Maior lacuna (q.) | Saltos ψ > 90° | Seleções incorretas | Amostra sistemática | Taxa máx. (95%) | Perdidos | Falsos positivos | Erro centroide, mediana (px) | Erro ψ, mediana (°) | Frente trocada | Tempo médio (ms/quadro) | Tempo p95 (ms) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| video1 | 675 | 100,0% | 1 | 0 | 0 | 0 | 22 | 12,7% | 0 | 0 | 1,8 | 2,1 | 0 | 28,4 | 37,5 |
-| video2 | 360 | 100,0% | 1 | 0 | 0 | 0 | 12 | 22,1% | 0 | 0 | 1,2 | 0,8 | 0 | 26,8 | 34,6 |
-| todos | 1035 | 100,0% | 2 | 0 | 0 | 0 | 34 | 8,4% | 0 | 0 | 1,7 | 1,5 | 0 | 27,9 | 36,5 |
+| video1 | 675 | 100,0% | 1 | 0 | 0 | 0 | 22 | 12,7% | 0 | 0 | 1,8 | 2,1 | 0 | 7,3 | 8,8 |
+| video2 | 360 | 100,0% | 1 | 0 | 0 | 0 | 12 | 22,1% | 0 | 0 | 1,2 | 0,8 | 0 | 7,2 | 8,8 |
+| todos | 1035 | 100,0% | 2 | 0 | 0 | 0 | 34 | 8,4% | 0 | 0 | 1,7 | 1,5 | 0 | 7,3 | 8,8 |
 
-Os tempos são desta máquina (nuvem, CPU) e variam de uma execução para outra em alguns ms; para o relatório, rodar na máquina que for citada.
+Rodada oficial do relatório, em 10/12/2026, na main `c748eb9`: notebook com Intel Core i7-13650HX e 30 GiB de RAM, Linux, Python 3.14.4. Todos os resultados e tempos do relatório saem desta rodada. Os tempos variam de uma execução para outra em alguns décimos de ms; numa máquina de nuvem (CPU), a mesma medição deu 28,4 e 26,8 ms/quadro, então só faz sentido comparar tempos medidos na mesma máquina.
