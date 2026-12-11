@@ -2,7 +2,11 @@
 
 Projeto final de Visão Computacional (ENGG64, UFBA, 2026.2). A partir de vídeos 4K de uma câmera fixa, o pipeline segmenta o marcador vermelho do robô, estima centroide e orientação na imagem e, pela homografia do plano do chão, obtém a pose (XW, YW, ψ) do robô no mundo.
 
-**Integrantes:** Amanda Bastos de Melo Correia · Júlia Teixeira Gonçalves · Maria Clara Andrade
+## Integrantes
+
+- Amanda Bastos de Melo Correia
+- Júlia Teixeira Gonçalves
+- Maria Clara Andrade Magalhães
 
 ## Estrutura
 
@@ -27,7 +31,7 @@ src/
   avaliar_selecao.py  mede a seleção do marcador: válidos, ground truth e cruz na máscara
   avaliar_morfologia.py  mede a limpeza morfológica e a forma dos componentes
 tests/             testes das convenções (pytest)
-docs/              registro dos resultados e das escolhas (escala.md, segmentacao.md, morfologia.md, selecao.md)
+docs/              registro dos resultados e das escolhas (escala, segmentação, morfologia, seleção, ground truth, métricas)
 notebooks/         notebook para rodar no Colab
 data/              vídeos, H.txt e ground_truth/ (só os vídeos ficam fora do git)
 results/           CSVs, .mat, figuras e vídeos gerados (fora do git)
@@ -36,16 +40,26 @@ report/            figuras finais para o relatório (o texto fica no Overleaf)
 
 As convenções estão em [CONVENCOES.md](CONVENCOES.md). Leia antes de mexer no código.
 
+## Dependências e ambiente
+
+- Python 3 (testado com 3.13 e 3.14). Os tempos do relatório foram medidos com Python 3.14.4 no Linux (i7-13650HX, 30 GiB).
+- Bibliotecas em [requirements.txt](requirements.txt): `numpy`, `opencv-python`, `pandas`, `matplotlib`, `scipy` (grava o `.mat`) e `pytest`.
+- Não precisa de GPU. `src/rotular_gt.py` abre janelas do OpenCV, então precisa de tela (não roda no Colab).
+
 ## Instalação
 
 ```bash
-git clone https://github.com/<usuario>/engg64-pose.git
+git clone https://github.com/clube-da-luluzinha/engg64-pose.git
 cd engg64-pose
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 pytest                           # deve passar tudo
 ```
+
+Todos os comandos abaixo partem da raiz do repositório, com o `.venv` ativado.
+
+No Colab, use [notebooks/rodar_no_colab.ipynb](notebooks/rodar_no_colab.ipynb): ele clona o repo, instala as dependências e roda os mesmos scripts, lendo os vídeos do Drive.
 
 ## Execução
 
@@ -55,11 +69,22 @@ pytest                           # deve passar tudo
 
 ```bash
 python src/main.py data/video1.MP4 --H data/H.txt
+python src/main.py data/video2.MP4 --H data/H.txt
 ```
+
+Opções de `main.py`: `--H` (padrão `data/H.txt`), `--max-quadros N` para um teste rápido só com os N primeiros quadros, e `--psi-inicial` (rad) para fixar a frente do robô no 1º quadro; sem ele, a frente sai do sentido do movimento.
 
 Use o nome do arquivo exatamente como está em `data/`: os vídeos vêm com extensão `.MP4` maiúscula, e no Linux e no Colab `video1.mp4` não encontra `video1.MP4`.
 
-O CSV sai em `results/<video>_pose.csv`. Métricas e figuras de cada vídeo: `python src/metricas_graficos.py video1 video2` (tabela em Markdown na tela e em `results/metricas.csv`, figuras em `results/figuras/`; definições em [docs/metricas.md](docs/metricas.md)). Para testar sem o pipeline: `python src/csv_ficticio.py` e depois `python src/metricas_graficos.py ficticio`.
+Saídas em `results/`: `<video>_pose.csv` (pose por quadro, colunas em [CONVENCOES.md](CONVENCOES.md)) e `<video>_tempos.csv` (tempo de processamento por quadro).
+
+4. Métricas e figuras dos dois vídeos:
+
+```bash
+python src/metricas_graficos.py video1 video2
+```
+
+Tabela em Markdown na tela e em `results/metricas.csv`, figuras em `results/figuras/`; definições em [docs/metricas.md](docs/metricas.md). Use `--sem-figuras` para só a tabela. Para testar sem o pipeline: `python src/csv_ficticio.py` e depois `python src/metricas_graficos.py ficticio`.
 
 Ground truth manual (precisa de tela, não roda no Colab): `python src/rotular_gt.py data/video1.MP4`. Clique perto do marcador e, no zoom, na ponta da frente (lado da barra do sensor) e na de trás. Para conferir: `--revisar`. Protocolo em [docs/ground_truth.md](docs/ground_truth.md).
 
