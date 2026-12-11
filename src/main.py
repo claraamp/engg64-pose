@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import os
 import time
+from collections import Counter
 
 import cv2
 import numpy as np
@@ -31,6 +32,7 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
     fps_cabecalho = cap.get(cv2.CAP_PROP_FPS)
 
     linhas, estado, psi_ant, tempos = [], None, None, []
+    motivos = Counter()   # por que cada quadro inválido foi rejeitado (segmentacao.MOTIVOS_REJEICAO)
     t_primeiro_ms = t_ultimo_ms = 0.0
     k = 0
     while max_quadros is None or k < max_quadros:
@@ -58,6 +60,8 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
             psi_ant = psi
             linha.update(valido=1, uc_px=uc, vc_px=vc, thetaI_rad=thI,
                          XW_mm=X, YW_mm=Y, psi_rad=psi)
+        else:
+            motivos[(estado or {}).get("motivo") or "sem_componente"] += 1
 
         tempos.append(time.perf_counter() - t0)
         linhas.append(linha)
@@ -92,6 +96,7 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
                 print(f"  aviso: k={t['k_inicio']}–{t['k_fim']}: robô quase parado depois de uma lacuna; "
                       "frente mantida pela continuidade com o trecho anterior")
     print(f"  frente: {resumo_trechos(trechos)}")
+    print(f"  inválidos: {resumo_motivos(motivos)}")
 
     df = io_csv.salvar(linhas, caminho_csv(video))
     # tempo de processamento por quadro (sem a decodificação do vídeo), ao lado
@@ -101,6 +106,13 @@ def processar(caminho_video: str, H: np.ndarray, max_quadros: int | None = None,
     print(f"{video}: {len(df)} quadros, {df['valido'].mean():.1%} válidos, "
           f"{1000 * np.mean(tempos):.1f} ms/quadro -> {caminho_csv(video)}")
     return df
+
+
+def resumo_motivos(motivos: Counter) -> str:
+    """Uma linha com os motivos de rejeição dos quadros inválidos, ex.: "area: 3, borda: 1"."""
+    if not motivos:
+        return "nenhum"
+    return ", ".join(f"{m}: {n}" for m, n in motivos.most_common())
 
 
 def resumo_trechos(trechos: list[dict]) -> str:
