@@ -121,3 +121,31 @@ def test_recorte_exemplo_tem_proporcao_3_2_e_contem_o_marcador(mascara_e_marcado
 def test_resumo_motivos():
     assert main.resumo_motivos(Counter()) == "nenhum"
     assert main.resumo_motivos(Counter({"borda": 1, "area": 3})) == "area: 3, borda: 1"
+
+
+def test_preenchido_aceita_marcador_com_buraco_no_meio(quadro, mascara_e_marcador):
+    # mancha de reflexo de 25% no centro: com a forma medida antes do
+    # preenchimento a solidez rejeita; medida depois, o marcador passa inteiro
+    _, marcador = mascara_e_marcador
+    m = segmentacao.segmentar(af.refletir(quadro, marcador, "mancha", 0.25))
+    sel_atual, est = af.selecionar_variante(m, preenchido=False)
+    sel_cheio, _ = af.selecionar_variante(m, preenchido=True)
+    assert sel_atual is None and est["motivo"] == "solidez"
+    assert sel_cheio is not None
+    assert np.count_nonzero(sel_cheio ^ marcador) <= 0.02 * np.count_nonzero(marcador)
+
+
+def test_preenchido_nao_muda_componente_sem_buraco(mascara_e_marcador):
+    mascara, _ = mascara_e_marcador
+    _, rotulos, lista = segmentacao.limpar_e_listar(mascara)
+    c = lista[0]
+    d = af._preencher(rotulos, c)
+    assert (d.area_px, d.solidez, d.retangularidade, d.rho) == (c.area_px, c.solidez, c.retangularidade, c.rho)
+
+
+def test_avaliar_ajustes_quadro_tem_todos_os_casos(quadro):
+    linhas = af.avaliar_ajustes_quadro("sintetico", 0, quadro, H_20MM)
+    esperado = len(af.AJUSTES) * (1 + len(af.REFLEXOS_AJUSTE)) + 2 * len(af.LIMIARES_CRUZ)
+    assert len(linhas) == esperado
+    quadro_atual = [l for l in linhas if l["ajuste"] == "atual" and l["caso"] == "quadro"][0]
+    assert quadro_atual["valido"] == 1 and quadro_atual["erro_c_mm"] == pytest.approx(0, abs=1e-9)

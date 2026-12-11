@@ -24,9 +24,15 @@ Uso:
     python src/analisar_falhas.py                       # vídeos de data/, 1 quadro a cada 5
     python src/analisar_falhas.py data/video1.MP4 --passo 15
     python src/analisar_falhas.py --so-figura           # só a figura de exemplos
+    python src/analisar_falhas.py --ajustes             # só os dois ajustes possíveis
 
-Saídas em results/falhas/: falhas.csv (uma linha por quadro e caso) e
-exemplos_segmentacao.png/.pdf.
+Com --ajustes, mede dois ajustes possíveis sem mudar o pipeline (as variantes
+só existem aqui): forma medida no componente preenchido e limiar 70, nos
+quadros sem falha (inclusive contra o ground truth), nos reflexos e com a cruz
+na máscara.
+
+Saídas em results/falhas/: falhas.csv (uma linha por quadro e caso),
+ajustes.csv e exemplos_segmentacao.png/.pdf.
 """
 
 from __future__ import annotations
@@ -322,10 +328,172 @@ def figura_exemplos(caminhos: dict, destino: str, exemplos=EXEMPLOS) -> None:
     plt.close(fig)
 
 
+# --- Ajustes possíveis, medidos sem mudar o pipeline -------------------------
+#
+# 1. "preenchido": área, ρ, solidez e retangularidade medidas no componente com
+#    os buracos preenchidos (hoje são medidas antes do preenchimento).
+# 2. limiar 70 em vez de 85 na segmentação.
+# As variantes só existem aqui: segmentacao.py não muda.
+
+AJUSTES = (
+    ("atual", segmentacao.LIMIAR_VERMELHO, False),
+    ("preenchido", segmentacao.LIMIAR_VERMELHO, True),
+    ("limiar 70", 70, False),
+    ("limiar 70 + preenchido", 70, True),
+)
+# Reflexos repetidos com cada ajuste (os que derrubam ou erram com o atual).
+REFLEXOS_AJUSTE = (("clareia", 0.2), ("clareia", 0.3), ("clareia", 0.4),
+                   ("mancha", 0.1), ("mancha", 0.25), ("mancha", 0.5), ("soma", 90))
+# Limiares baixos em que a cruz entra na máscara (teste de estresse do avaliar_selecao.py).
+LIMIARES_CRUZ = (70, 60)
+TOL_PX = 20.0   # seleção de outra coisa: centroide a mais disto (px, 3840×2160) do de referência
+
+COLUNAS_AJUSTES = [
+    "video", "k", "ajuste",
+    "caso",                # str   "quadro" (sem falha), "reflexo_<modo>" ou "cruz"
+    "nivel",               # float nível do reflexo, ou o limiar no caso "cruz"
+    "valido", "motivo",
+    "erro_c_mm", "erro_theta_graus",   # contra a pose do pipeline atual no quadro original
+    "outra_coisa",         # int   1 se o escolhido está a mais de TOL_PX do marcador de referência
+    "erro_gt_px",          # float centroide contra o ground truth (só nos quadros rotulados)
+    "erro_gt_psi_graus",   # float eixo de ψ contra o do ground truth, módulo 180°
+    "ms",                  # float limpar_e_listar + seleção (só no caso "quadro"; a 1ª variante de cada
+                           #       quadro paga o cache, então não serve para comparar as variantes)
+]
+
+
+def _preencher(rotulos: np.ndarray, c: segmentacao.Componente) -> segmentacao.Componente:
+    """O mesmo componente, com área e forma medidas depois de preencher os buracos."""
+    from dataclasses import replace
+    x, y, w, h = c.caixa
+    recorte = (rotulos[y:y + h, x:x + w] == c.rotulo).astype(np.uint8)
+    contornos, _ = cv2.findContours(recorte, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    cheio = np.zeros_like(recorte)
+    cv2.drawContours(cheio, contornos, -1, 1, thickness=cv2.FILLED)
+    n, rot, stats, _ = cv2.connectedComponentsWithStats(cheio, connectivity=8)
+    d = segmentacao._descrever(rot, stats, range(1, n), cheio.shape)[0]
+    return replace(c, area_px=d.area_px, rho=d.rho, theta=d.theta, solidez=d.solidez,
+                   retangularidade=d.retangularidade)
+
+
+def selecionar_variante(mascara: np.ndarray, preenchido: bool):
+    """limpar_e_listar() + selecionar_marcador(), com a forma medida antes ou depois de preencher."""
+    limpa, rotulos, lista = segmentacao.limpar_e_listar(mascara)
+    if preenchido:
+        lista = [_preencher(rotulos, c) for c in lista]
+    return segmentacao.selecionar_marcador(limpa, None, (rotulos, lista))
+
+
+def _erro_gt(marcador, H, g):
+    """(erro do centroide em px 3840×2160, erro do eixo de ψ em graus) contra uma linha do ground truth."""
+    if marcador is None or g is None:
+        return np.nan, np.nan
+    uc, vc, th = pose.pose_imagem(marcador, ESCALA)
+    _, _, psi = pose.pose_mundo(uc, vc, th, H)
+    d = np.degrees(abs(psi - g["psi_rad"])) % 180
+    return float(np.hypot(uc - g["uc_px"], vc - g["vc_px"])), float(min(d, 180 - d))
+
+
+def avaliar_ajustes_quadro(video, k, quadro, H, gt=None) -> list[dict]:
+    """Cada ajuste no quadro original, nos reflexos de REFLEXOS_AJUSTE e com a cruz na máscara."""
+    import time
+    from avaliar_selecao import mascara_limiar
+    ref_marcador, _ = _selecionar(segmentacao.segmentar(quadro))
+    if ref_marcador is None:
+        return []
+    ref = _pose(ref_marcador, H)
+    ref_uv = pose.pose_imagem(ref_marcador, ESCALA)[:2]
+    linhas = []
+
+    def linha(ajuste, caso, nivel, sel, est, ms=np.nan, g=None):
+        e_c, e_t = _erros(sel, ref, H)
+        outra = 0
+        if sel is not None:
+            uc, vc, _ = pose.pose_imagem(sel, ESCALA)
+            outra = int(np.hypot(uc - ref_uv[0], vc - ref_uv[1]) > TOL_PX)
+        e_gt, e_psi = _erro_gt(sel, H, g)
+        linhas.append({"video": video, "k": k, "ajuste": ajuste, "caso": caso, "nivel": nivel,
+                       "valido": int(sel is not None), "motivo": est["motivo"], "erro_c_mm": e_c,
+                       "erro_theta_graus": e_t, "outra_coisa": outra, "erro_gt_px": e_gt,
+                       "erro_gt_psi_graus": e_psi, "ms": ms})
+
+    for nome, limiar, preenchido in AJUSTES:
+        m = mascara_limiar(quadro, limiar)
+        t0 = time.perf_counter()
+        sel, est = selecionar_variante(m, preenchido)
+        ms = 1000 * (time.perf_counter() - t0)
+        linha(nome, "quadro", np.nan, sel, est, ms, gt)
+        for modo, nivel in REFLEXOS_AJUSTE:
+            q = refletir(quadro, ref_marcador, modo, nivel)
+            sel, est = selecionar_variante(mascara_limiar(q, limiar), preenchido)
+            linha(nome, f"reflexo_{modo}", nivel, sel, est)
+    for preenchido in (False, True):
+        for limiar in LIMIARES_CRUZ:
+            sel, est = selecionar_variante(mascara_limiar(quadro, limiar), preenchido)
+            linha("preenchido" if preenchido else "atual", "cruz", limiar, sel, est)
+    return linhas
+
+
+def avaliar_ajustes(videos: list[str], H: np.ndarray, passo: int, pasta: str) -> pd.DataFrame:
+    import rotular_gt
+    linhas = []
+    for caminho in videos:
+        video = nome_video(caminho)
+        c_gt = os.path.join("data", "ground_truth", f"{video}_gt.csv")
+        gt = rotular_gt.carregar_gt(c_gt) if os.path.exists(c_gt) else None
+        gt = gt[gt.visivel == 1].set_index("k") if gt is not None else None
+        extras = set(gt.index) if gt is not None else set()
+        for k, quadro in amostrar(caminho, passo, extras=extras):
+            g = gt.loc[k] if gt is not None and k in gt.index else None
+            linhas += avaliar_ajustes_quadro(video, k, quadro, H, g)
+    df = pd.DataFrame(linhas, columns=COLUNAS_AJUSTES)
+    df.to_csv(os.path.join(pasta, "ajustes.csv"), index=False, float_format="%.4f", encoding="utf-8")
+    return df
+
+
+def tabelas_ajustes(df: pd.DataFrame) -> str:
+    nomes = [a[0] for a in AJUSTES]
+    q = df[df.caso == "quadro"]
+    linhas = ["| Ajuste | Quadros | Válidos | Mudança na pose (mm / °): máx | Contra o GT: centroide (px) "
+              "mediana / máx | Contra o GT: eixo de ψ (°) mediana / máx |",
+              "|---|---|---|---|---|---|"]
+    for nome in nomes:
+        x = q[q.ajuste == nome]
+        g = x.dropna(subset=["erro_gt_px"])
+        linhas.append(
+            f"| {nome} | {len(x)} | {_fmt(100 * x.valido.mean(), 1)}% "
+            f"| {_fmt(x.erro_c_mm.max(), 2)} / {_fmt(x.erro_theta_graus.max(), 2)} "
+            f"| {_fmt(g.erro_gt_px.median(), 2)} / {_fmt(g.erro_gt_px.max(), 2)} ({len(g)} quadros) "
+            f"| {_fmt(g.erro_gt_psi_graus.median(), 2)} / {_fmt(g.erro_gt_psi_graus.max(), 2)} |")
+    linhas += ["", "| Reflexo | Nível | " + " | ".join(f"{n}: válidos / erro máx (mm, °)" for n in nomes) + " |",
+               "|---|---|" + "---|" * len(nomes)]
+    r = df[df.caso.str.startswith("reflexo")]
+    for (caso, nivel), x in r.groupby(["caso", "nivel"], sort=False):
+        celulas = []
+        for nome in nomes:
+            y = x[x.ajuste == nome]
+            v = y[y.valido == 1]
+            celulas.append(f"{100 * y.valido.mean():.0f}% / {_fmt(v.erro_c_mm.max(), 1)}, "
+                           f"{_fmt(v.erro_theta_graus.max(), 1)}")
+        linhas.append(f"| {caso.removeprefix('reflexo_')} | {_fmt(nivel, 2)} | " + " | ".join(celulas) + " |")
+    linhas += ["", "| Forma medida | Limiar | Quadros | Válidos | Escolheu outra coisa (> 20 px) |",
+               "|---|---|---|---|---|"]
+    c = df[df.caso == "cruz"]
+    for (nome, limiar), x in c.groupby(["ajuste", "nivel"], sort=False):
+        linhas.append(f"| {nome} | {limiar:.0f} | {len(x)} | {_fmt(100 * x.valido.mean(), 1)}% "
+                      f"| {int(x.outra_coisa.sum())} |")
+    return "\n".join(linhas)
+
+
 def main(videos: list[str], H: np.ndarray, passo: int = PASSO_QUADROS, saida: str = PASTA_SAIDA,
-         so_figura: bool = False):
+         so_figura: bool = False, ajustes: bool = False):
     pasta = os.path.join(saida, "falhas")
     os.makedirs(pasta, exist_ok=True)
+    if ajustes:
+        da = avaliar_ajustes(videos, H, passo, pasta)
+        print(f"Saídas em {pasta}/ajustes.csv\n")
+        print(tabelas_ajustes(da))
+        return da
     figura_exemplos({nome_video(c): c for c in videos}, os.path.join(pasta, "exemplos_segmentacao"))
     print(f"Figura -> {pasta}/exemplos_segmentacao.png e .pdf")
     if so_figura:
@@ -353,8 +521,10 @@ if __name__ == "__main__":
     ap.add_argument("--passo", type=int, default=PASSO_QUADROS, help="um quadro a cada N")
     ap.add_argument("--saida", default=PASTA_SAIDA, help="pasta de saída")
     ap.add_argument("--so-figura", action="store_true", help="só a figura de exemplos")
+    ap.add_argument("--ajustes", action="store_true",
+                    help="só a medição dos dois ajustes possíveis (forma preenchida e limiar 70)")
     a = ap.parse_args()
     videos = a.videos or listar_videos()
     if not videos:
         raise SystemExit("Nenhum vídeo encontrado em data/")
-    main(videos, np.loadtxt(a.H), a.passo, a.saida, a.so_figura)
+    main(videos, np.loadtxt(a.H), a.passo, a.saida, a.so_figura, a.ajustes)
