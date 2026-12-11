@@ -9,53 +9,53 @@ Projeto final de ENGG64 - Visão Computacional. A partir de vídeos 4K de uma c�
 - Maria Clara Andrade Magalhães Paternostro D'Oliveira
 
 ## Dependências
- 
+
 - Python 3 (testado com 3.13 e 3.14), sem GPU.
-- Bibliotecas em `requirements.txt`: `numpy`, `opencv-python`, `pandas`, `matplotlib`, `scipy` (grava o `.mat`) e `pytest`.
- 
+- Bibliotecas em `requirements.txt`: `numpy`, `opencv-python`, `pandas`, `matplotlib`, `scipy` (limite superior da taxa e, depois, o `.mat`) e `pytest`.
+
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 pytest                           # testes, devem passar todos
 ```
- 
+
 Os tempos do relatório foram medidos com Python 3.14.4 no Linux (i7-13650HX, 30 GiB).
- 
+
 ## Execução
- 
+
 Todos os comandos partem da raiz do projeto, com o `.venv` ativado.
- 
+
 1. Coloque os 2 vídeos da disciplina em `data/`. A homografia H_L do enunciado (Eq. 3) já está em `data/H.txt`.
 2. Rode o pipeline em cada vídeo:
- 
+
 ```bash
 python src/main.py data/video1.MP4 --H data/H.txt
 python src/main.py data/video2.MP4 --H data/H.txt
 ```
- 
-   Use o nome do arquivo exatamente como está em `data/` (extensão `.MP4` maiúscula). Opções: `--max-quadros N` processa só os N primeiros quadros (teste rápido); `--psi-inicial` (rad) fixa a frente do robô no 1º quadro, que, sem ele, sai do sentido do movimento.
- 
+
+  Use o nome do arquivo exatamente como está em `data/` (extensão `.MP4` maiúscula). Opções: `--max-quadros N` processa só os N primeiros quadros (teste rápido); `--psi-inicial` (rad) fixa a frente do robô no 1º quadro, que, sem ele, sai do sentido do movimento.
+
 3. Métricas e figuras dos dois vídeos:
- 
+
 ```bash
 python src/metricas_graficos.py video1 video2
 ```
  
-   Imprime a tabela de métricas e a grava em `results/metricas.csv`; as figuras vão para `results/figuras/`. Com `--sem-figuras`, só a tabela.
- 
+  Imprime a tabela de métricas e a grava em `results/metricas.csv`; as figuras vão para `results/figuras/`. Com `--sem-figuras`, só a tabela.
+
 ## Resultados
- 
+
 Em `results/`, para cada vídeo:
- 
+
 - `<video>_pose.csv`: pose por quadro, com as colunas
   `video,k,t_s,valido,uc_px,vc_px,thetaI_rad,XW_mm,YW_mm,psi_rad`.
   `k` é o índice do quadro (a partir de 0) e `t_s` o tempo em segundos. `uc_px, vc_px` estão na resolução original (3840 × 2160), com origem no canto superior esquerdo. `XW_mm, YW_mm` em mm e ângulos em rad. Quadro sem marcador tem `valido = 0` e as colunas de pose vazias.
 - `<video>_tempos.csv`: tempo de processamento por quadro (`k,tempo_s`).
 - `metricas.csv` e `figuras/`: tabela e gráficos do relatório.
- 
+
 ## Estrutura
- 
+
 ```
 src/
   main.py              pipeline: vídeo -> CSV de pose por quadro
