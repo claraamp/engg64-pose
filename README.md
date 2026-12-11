@@ -41,7 +41,7 @@ python src/main.py data/video2.MP4 --H data/H.txt
 ```bash
 python src/metricas_graficos.py video1 video2
 ```
- 
+
   Imprime a tabela de métricas e a grava em `results/metricas.csv`; as figuras vão para `results/figuras/`. Com `--sem-figuras`, só a tabela.
 
 ## Resultados
