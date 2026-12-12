@@ -44,7 +44,7 @@ Saída de `python src/analisar_falhas.py` (207 quadros: 135 do video1 e 72 do vi
 | faixa | ≥ 10% | 0% | área (os dois pedaços ficam abaixo de 1500 px) | — | — |
 
 - Cobrir uma ponta encurta o marcador, e o ρ cai abaixo de 1,6 com 20% a 30% coberto. Cobrir um lado deixa o ρ alto, e só a área rejeita, a partir de 40%.
-- Antes da rejeição, o quadro é aceito com o centroide deslocado. O deslocamento é o esperado para um centroide de área: metade do que foi coberto, ao longo do eixo. Chega a 12 mm (lado) e 15 mm (ponta), 6 a 8 vezes o erro típico. O θI quase não muda (≤ 1,5°).
+- Antes da rejeição, o quadro é aceito com o centroide deslocado. O deslocamento é o esperado para um centroide de área: metade do que foi coberto, ao longo do eixo. Chega a 12 mm (lado, 30%) e 8 mm (ponta, 10%), 4 a 6 vezes o erro típico. Com 20% numa ponta, os poucos quadros ainda aceitos (5%) chegam a 15 mm. O θI quase não muda (≤ 1,5°).
 - Logo, "marcador encoberto deixa o quadro inválido" só vale a partir de ~20% numa ponta ou ~40% num lado. Abaixo disso, a falha é uma pose aceita com erro de até ~15 mm.
 
 ### Borda
